@@ -1995,26 +1995,43 @@ async function loadDesktopAssets(choose) {
     return true;
   } catch (e) { showOverlay(''); toast('Erro ao ler os assets: ' + e.message); return false; }
 }
+// Opera (e alguns outros) dizem ter o seletor de pasta moderno mas falham na hora: lá vai direto o seletor clássico
+const IS_OPERA = /\bOPR\/|\bOpera\b/.test(navigator.userAgent) || !!window.opr;
 async function pickAssets() {
   if (window.zb2) { await loadDesktopAssets(S.items.length > 0 ? false : true); return; }
-  // Chrome/Edge/Opera: lembra a pasta para a próxima vez
   // dentro do claude.ai a página roda num quadro protegido: o seletor de pasta moderno não funciona lá
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
-  if (window.showDirectoryPicker && !framed) {
-    try {
-      const saved = await IDB.get('assetDir');
-      if (saved && (await saved.requestPermission({ mode: 'read' })) === 'granted') { await loadFromHandle(saved); return; }
-      const dir = await window.showDirectoryPicker({ id: 'zb2assets', mode: 'read' });
-      await IDB.set('assetDir', dir);
-      await loadFromHandle(dir);
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-      console.warn(e);
-      toast('O navegador bloqueou essa pasta. Abrindo o seletor alternativo...');
-    }
+  if (!window.showDirectoryPicker || framed || IS_OPERA) { pickAssetsLegacy(); return; }   // ainda no clique: o navegador deixa abrir
+  // Chrome/Edge: lembra a pasta para a próxima vez
+  let t0 = 0;
+  try {
+    const saved = await IDB.get('assetDir');
+    if (saved && (await saved.requestPermission({ mode: 'read' })) === 'granted') { await loadFromHandle(saved); return; }
+    t0 = performance.now();
+    const dir = await window.showDirectoryPicker({ id: 'zb2assets', mode: 'read' });
+    await IDB.set('assetDir', dir);
+    await loadFromHandle(dir);
+  } catch (e) {
+    // cancelado pela pessoa = demorou; falha do navegador = volta na hora
+    if (e && e.name === 'AbortError' && t0 && performance.now() - t0 > 600) return;
+    console.warn(e);
+    askLegacyPicker();
   }
-  pickAssetsLegacy();
+}
+// precisa de um clique novo: o navegador só abre o seletor de arquivos direto de um clique
+function askLegacyPicker() {
+  const o = $('overlay');
+  o.style.display = 'block'; o.textContent = '';
+  o.style.pointerEvents = 'auto'; o.style.whiteSpace = 'normal'; o.style.maxWidth = '420px'; o.style.textAlign = 'center';
+  const close = () => { o.style.display = 'none'; o.style.pointerEvents = ''; o.style.whiteSpace = ''; o.style.maxWidth = ''; o.style.textAlign = ''; };
+  const p = document.createElement('div');
+  p.textContent = 'Este navegador não abriu a pasta pelo seletor moderno. Clique abaixo e escolha a pasta AssetPack.';
+  const b = document.createElement('button'); b.className = 'btn primary'; b.style.marginTop = '10px';
+  b.textContent = 'Escolher a pasta AssetPack';
+  b.onclick = () => { close(); pickAssetsLegacy(); };
+  const c = document.createElement('button'); c.className = 'btn'; c.style.cssText = 'margin:10px 0 0 8px';
+  c.textContent = 'Cancelar'; c.onclick = close;
+  o.append(p, b, c);
 }
 function pickAssetsLegacy() {
   if (window.zb2) { loadDesktopAssets(true); return; }
@@ -2032,11 +2049,13 @@ async function loadFromHandle(dir) {
   await useFiles(files);
 }
 $('fileAssets').onchange = async e => {
+  const all = {};
+  for (const f of e.target.files) all[f.webkitRelativePath || f.name] = f;
+  // acha o manifest.json em qualquer nível (a pessoa pode escolher a pasta de cima, ex.: ZB2MapEditor)
+  const man = Object.keys(all).filter(k => k === 'manifest.json' || k.endsWith('/manifest.json')).sort((a, b) => a.length - b.length)[0];
+  const prefix = man ? man.slice(0, man.length - 'manifest.json'.length) : '';
   const files = {};
-  for (const f of e.target.files) {
-    const p = f.webkitRelativePath || f.name;
-    files[p.substring(p.indexOf('/') + 1)] = f;     // tira o nome da pasta escolhida
-  }
+  for (const k in all) if (k.startsWith(prefix)) files[k.slice(prefix.length)] = all[k];
   await useFiles(files);
 };
 async function useFiles(files) {
