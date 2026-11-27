@@ -1854,7 +1854,7 @@ async function saveMap() {
   if (webDownloads) {
     try {
       await webDownloads.save({ filename, data: json });
-      toast('Mapa baixado (' + filename + '). Copie para BepInEx\\config\\ZB2MenuUI\\Maps do jogo.');
+      toast('Mapa baixado (' + filename + '). O mod instala sozinho na pasta Maps quando você abrir o menu do jogo.');
     } catch (err) {
       if (err && err.code === 'declined') toast('Download cancelado.');
       else if (err && err.code === 'rate_limited') toast('Já tem um download aberto. Confirme ou feche e tente de novo.');
@@ -1869,7 +1869,7 @@ async function saveMap() {
   a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast('Salvo. Copie o arquivo para BepInEx\\config\\ZB2MenuUI\\Maps');
+  toast('Salvo em Downloads. O mod instala sozinho na pasta Maps quando você abrir o menu do jogo.');
 }
 // download pelo claude.ai (versão online). null = não disponível aqui.
 let webDownloads = null;

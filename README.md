@@ -13,7 +13,10 @@ paredes, lajes, telhados, lagos, nascimento dos jogadores, objetos e casas pront
    Depois da primeira vez eles ficam guardados no próprio navegador e abrem sozinhos
    (use **Atualizar assets** quando exportar de novo pelo jogo).
 3. Monte o mapa e clique em **Salvar**: o `.json` vai para a pasta de Downloads.
-4. Copie o `.json` para `Zumbi Blocks 2 Open Alpha\BepInEx\config\ZB2MenuUI\Maps` e escolha o mapa no menu do mod.
+4. Abra o menu do mod no jogo: ele copia sozinho o mapa de Downloads para a pasta `Maps` (aparece em **Mapas Salvos**).
+
+Da segunda vez em diante os modelos abrem sozinhos (ficam guardados no navegador).
+Com o **ZB2-Map-Editor.exe** o site abre com os assets do computador e o mapa é salvo direto na pasta do jogo.
 
 Os modelos do jogo **não** fazem parte deste repositório: cada pessoa usa o AssetPack exportado do próprio jogo
 (uso pessoal).
