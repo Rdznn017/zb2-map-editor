@@ -25,6 +25,7 @@ header .logo { font: 600 13px var(--mono); color: var(--accent); letter-spacing:
 .btn { background: var(--bg3); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; white-space: nowrap; font-size: 12px; }
 .btn:hover { border-color: var(--fg2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #08130a; font-weight: 600; }
+.btn.on { border-color: var(--accent2); color: var(--accent2); }
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; flex: none; }
 header .spacer { flex: 1; }
 header .pack { font: 11px var(--mono); color: var(--fg2); white-space: nowrap; }
@@ -95,6 +96,7 @@ footer b { color: var(--accent2); font-weight: 400; }
     <button class="btn desk" hidden onclick="App.launchGame()" title="Abre o Zumbi Blocks 2 pela Steam">Abrir jogo</button>
     <span class="spacer"></span>
     <span class="pack" id="packInfo">sem assets</span>
+    <button class="btn" id="btnView" onclick="App.view()" title="Visualizar (V): o mouse fica preso na tela e só gira a câmera · WASD voa · Q/E desce/sobe · Esc sai">👁 Visualizar</button>
     <button class="btn primary" onclick="App.play()" title="Andar pelo mapa em primeira pessoa">▶ Jogar</button>
   </header>
 
@@ -1565,7 +1567,32 @@ function stopPlay() {
   if (document.pointerLockElement) document.exitPointerLock();
   select(S.selected);
 }
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && play.on) stopPlay(); });
+// ---------- modo Visualizar: câmera livre com o mouse preso na tela (o cursor não sai da página)
+const viewMode = { on: false };
+function startView() {
+  if (play.on) return;
+  viewMode.on = true; rightDrag = false; leftDown = false;
+  brush.visible = false; if (ghost) ghost.visible = false; cursorMark.visible = false; gridHelp.visible = false; showMeasure({ clientX: 0, clientY: 0 }, null);
+  $('crosshair').style.display = 'block'; $('btnView').classList.add('on');
+  showOverlay('Visualizar: mouse gira a câmera · WASD voa · Q/E desce/sobe · Shift rápido · Esc (ou V) volta ao editor');
+  const req = renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock();
+  if (req && req.catch) req.catch(() => { stopView(); toast('O navegador não deixou prender o mouse. Clique na área do mapa e aperte V de novo.'); });
+}
+function stopView() {
+  if (!viewMode.on) return;
+  viewMode.on = false;
+  $('crosshair').style.display = 'none'; $('btnView').classList.remove('on');
+  showOverlay(null);
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement) { if (play.on) stopPlay(); if (viewMode.on) stopView(); }
+});
+document.addEventListener('mousemove', e => {
+  if (!viewMode.on || document.pointerLockElement !== renderer.domElement) return;
+  cam.yaw += e.movementX * 0.0025;
+  cam.pitch = Math.max(-1.5, Math.min(1.45, cam.pitch - e.movementY * 0.0025));
+});
 document.addEventListener('mousemove', e => {
   if (!play.on || document.pointerLockElement !== renderer.domElement) return;
   cam.yaw += e.movementX * 0.0022;
@@ -1600,7 +1627,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 let leftDown = false, dragObj = null, lastHit = null, scatterTimer = 0;
 
 canvas.addEventListener('mousedown', e => {
-  if (play.on) return;
+  if (play.on || viewMode.on) return;
   if (e.button === 2) { rightDrag = true; lastMX = e.clientX; lastMY = e.clientY; return; }
   if (e.button !== 0) return;
   const hit = terrainHit(rayFromEvent(e));
@@ -1658,7 +1685,7 @@ window.addEventListener('mouseup', e => {
 });
 canvas.addEventListener('dblclick', e => { if (LINE_TOOLS.includes(S.tool) && S.draft) finishDraft(); });
 canvas.addEventListener('mousemove', e => {
-  if (play.on) return;
+  if (play.on || viewMode.on) return;
   if (rightDrag) {
     cam.yaw += (e.clientX - lastMX) * 0.005;
     cam.pitch = Math.max(-1.5, Math.min(1.2, cam.pitch - (e.clientY - lastMY) * 0.005));
@@ -1706,6 +1733,8 @@ window.addEventListener('keydown', e => {
   keys[k === 'shift' ? 'shift' : k] = true;
   if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
   if (play.on) { if (k === ' ') e.preventDefault(); return; }
+  if (viewMode.on) { if (k === 'v' || k === 'escape') stopView(); return; }   // WASD/QE continuam voando (laço principal)
+  if (k === 'v' && !e.ctrlKey && !e.altKey) { startView(); return; }
   if (k === 'enter' && S.draft) { finishDraft(); return; }
   if (k === 'escape') { if (S.draft) cancelDraft(); if (rectStart) { rectStart = null; rectHelper.visible = false; } return; }
   if (k === 'backspace' && S.draft) { e.preventDefault(); S.draft.pts.pop(); if (!S.draft.pts.length) cancelDraft(); else updateDraftLine(null); return; }
@@ -2213,7 +2242,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 function showOverlay(msg) { const o = $('overlay'); o.style.display = msg ? 'block' : 'none'; if (msg) o.textContent = msg; }
 
 // ============================================================ início
-window.App = { setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, shiftAll, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
+window.App = { setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, view: () => (viewMode.on ? stopView() : startView()), shiftAll, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
 defaultIsland(); buildTerrain(); buildPalette(); setTool('raise'); renderCatalog(); rebuildStructures();
 if (window.zb2) {
   document.querySelectorAll('.desk').forEach(e => e.hidden = false);
