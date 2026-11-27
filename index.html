@@ -2058,7 +2058,25 @@ $('fileAssets').onchange = async e => {
   for (const k in all) if (k.startsWith(prefix)) files[k.slice(prefix.length)] = all[k];
   await useFiles(files);
 };
-async function useFiles(files) {
+// ---------- assets guardados no navegador: da segunda vez em diante abrem sozinhos (ficam só neste PC/navegador)
+async function cacheAssets(files) {
+  const out = {}; let total = 0;
+  for (const k in files) {
+    if (!/\.(json|glb|bin|png)$/i.test(k)) continue;
+    const buf = await readBuffer(files[k]); out[k] = buf; total += buf.byteLength;
+  }
+  await IDB.set('assetCache', { savedAt: Date.now(), bytes: total, files: out });
+  return total;
+}
+function filesFromCache(c) {
+  const files = {};
+  for (const k in c.files) {
+    const buf = c.files[k];
+    files[k] = { name: k, arrayBuffer: async () => buf.slice(0), text: async () => new TextDecoder().decode(buf) };
+  }
+  return files;
+}
+async function useFiles(files, fromCache) {
   const mf = files['manifest.json'];
   if (!mf) { toast('Essa pasta não tem manifest.json. Escolha a pasta AssetPack exportada pelo mod.'); return; }
   const man = JSON.parse(await (mf.text ? mf.text() : (await mf.getFile()).text()));
@@ -2075,6 +2093,9 @@ async function useFiles(files) {
   $('btnAssets').textContent = 'Recarregar assets';
   buildTabs(); renderCatalog(); rebuildAllObjects(); updateGhost();
   toast(`${S.items.length} modelos carregados`);
+  if (!fromCache && !window.zb2)
+    cacheAssets(files).then(n => toast(`${S.items.length} modelos carregados e guardados neste navegador (${(n / 1048576).toFixed(1)} MB): da próxima vez abrem sozinhos`))
+      .catch(e => console.warn('cache dos assets', e));
 }
 
 // ---------- catálogo
@@ -2198,7 +2219,17 @@ if (window.zb2) {
   document.querySelectorAll('.desk').forEach(e => e.hidden = false);
   loadDesktopAssets(false).then(ok => { if (!ok) toast('Assets não encontrados em Documentos\\ZB2MapEditor\\AssetPack — exporte pelo mod e clique em Carregar assets'); });
   zb2.info().then(i => { if (i && i.mapsDir) toast('Mapas serão salvos em ' + i.mapsDir); });
-} else IDB.get('assetDir').then(h => { if (h) $('btnAssets').textContent = 'Reabrir assets do jogo'; });
+} else IDB.get('assetCache').then(async c => {
+  if (c && c.files && c.files['manifest.json']) {
+    showOverlay('Abrindo os modelos guardados neste navegador...');
+    try {
+      await useFiles(filesFromCache(c), true);
+      $('btnAssets').textContent = 'Atualizar assets';
+      toast(`Modelos abertos da memória do navegador (guardados em ${new Date(c.savedAt).toLocaleDateString('pt-BR')}). Exportou de novo no jogo? Clique em Atualizar assets.`);
+    } catch (e) { console.warn(e); }
+    showOverlay('');
+  } else IDB.get('assetDir').then(h => { if (h) $('btnAssets').textContent = 'Reabrir assets do jogo'; });
+});
 resizeView();
 requestAnimationFrame(frame);
 })();
