@@ -1,0 +1,2188 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZB2 Map Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0e1116; --bg2: #151a21; --bg3: #1c232c; --line: #2a333f;
+  --fg: #e6e9ee; --fg2: #8b96a5; --accent: #5ab86a; --accent2: #3d8bfd; --danger: #e5534b;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sans: Inter, system-ui, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.4 var(--sans); overflow: hidden;
+  padding-left: max(0px, env(safe-area-inset-left, 0px)); padding-right: max(0px, env(safe-area-inset-right, 0px)); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.app { display: grid; grid-template-rows: 44px 1fr 24px; grid-template-columns: 250px 1fr 290px; height: 100vh; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--bg2); border-bottom: 1px solid var(--line); overflow-x: auto; }
+header .logo { font: 600 13px var(--mono); color: var(--accent); letter-spacing: .08em; margin-right: 8px; white-space: nowrap; }
+.btn { background: var(--bg3); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; white-space: nowrap; font-size: 12px; }
+.btn:hover { border-color: var(--fg2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #08130a; font-weight: 600; }
+.sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; flex: none; }
+header .spacer { flex: 1; }
+header .pack { font: 11px var(--mono); color: var(--fg2); white-space: nowrap; }
+aside { background: var(--bg2); overflow-y: auto; min-width: 0; }
+aside.left { border-right: 1px solid var(--line); }
+aside.right { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.sec { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.sec h3, .cat-head h3 { margin: 0 0 8px; font: 600 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg2); }
+.row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.row label { flex: none; width: 62px; color: var(--fg2); font-size: 12px; }
+.row input[type=text], .row select, .search { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); color: var(--fg); border-radius: 5px; padding: 5px 7px; font: 12px var(--sans); }
+.row input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.row .val { width: 40px; text-align: right; font: 11px var(--mono); color: var(--accent2); }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.tool { background: var(--bg3); border: 1px solid var(--line); border-radius: 6px; padding: 7px 2px 5px; font-size: 10.5px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--fg2); }
+.tool .ic { font-size: 15px; color: var(--fg); line-height: 1; }
+.tool.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.tool.on .ic { color: #fff; }
+.tool kbd { font: 9px var(--mono); opacity: .6; }
+.palette { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sw { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--bg3); font-size: 11.5px; text-align: left; }
+.sw i { width: 14px; height: 14px; border-radius: 3px; flex: none; border: 1px solid rgba(255,255,255,.2); }
+.sw.on { border-color: var(--accent2); box-shadow: inset 0 0 0 1px var(--accent2); }
+.hint { font-size: 11.5px; color: var(--fg2); line-height: 1.5; }
+.hint b { color: var(--fg); font-weight: 600; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg2); margin-top: 4px; }
+main { position: relative; min-width: 0; min-height: 0; background: #000; }
+main canvas { display: block; width: 100%; height: 100%; }
+.overlay { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(14,17,22,.85); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: 12px; pointer-events: none; display: none; white-space: nowrap; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; display: none; box-shadow: 0 0 2px #000; }
+.measure { position: absolute; pointer-events: none; background: rgba(14,17,22,.88); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: 12px var(--mono); color: #ffd34d; white-space: nowrap; transform: translate(14px, -30px); }
+.measure b { color: var(--fg); font-weight: 600; }
+.toast { position: absolute; right: 12px; bottom: 12px; background: var(--bg3); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 60%; }
+.toast.show { opacity: 1; }
+.cat-head { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.tab { background: var(--bg3); border: 1px solid var(--line); border-radius: 12px; padding: 3px 9px; font-size: 11px; color: var(--fg2); }
+.tab.on { background: var(--accent); border-color: var(--accent); color: #08130a; font-weight: 600; }
+.grid { flex: 1; overflow-y: auto; padding: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
+.item { background: var(--bg3); border: 1px solid var(--line); border-radius: 6px; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.item img { width: 100%; aspect-ratio: 1; border-radius: 4px; background: #1f2731; object-fit: contain; }
+.item span { font-size: 10px; color: var(--fg2); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.item.on { border-color: var(--accent2); box-shadow: inset 0 0 0 1px var(--accent2); }
+.empty { padding: 18px 14px; color: var(--fg2); font-size: 12px; line-height: 1.6; }
+footer { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; padding: 0 12px; background: var(--bg2); border-top: 1px solid var(--line); font: 11px var(--mono); color: var(--fg2); overflow: hidden; white-space: nowrap; }
+footer b { color: var(--accent2); font-weight: 400; }
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 44px 50vh auto auto 24px; height: auto; }
+  body { overflow: auto; }
+  main { grid-row: 2; }
+  aside.left { grid-row: 3; } aside.right { grid-row: 4; max-height: 60vh; }
+  footer { grid-row: 5; }
+}
+</style>
+
+<div class="app">
+  <header>
+    <span class="logo">ZB2 MAP EDITOR</span>
+    <button class="btn" onclick="App.newMap()">Novo</button>
+    <button class="btn" onclick="App.openMap()">Abrir mapa</button>
+    <button class="btn" onclick="App.saveMap()">Salvar mapa</button>
+    <span class="sep"></span>
+    <button class="btn" onclick="App.undo()" title="Ctrl+Z">Desfazer</button>
+    <span class="sep"></span>
+    <button class="btn" id="btnAssets" onclick="App.pickAssets()">Carregar assets do jogo</button>
+    <span class="sep desk" hidden></span>
+    <button class="btn desk" hidden onclick="App.openMapsFolder()" title="Abre a pasta Maps do jogo">Pasta de mapas</button>
+    <button class="btn desk" hidden onclick="App.launchGame()" title="Abre o Zumbi Blocks 2 pela Steam">Abrir jogo</button>
+    <span class="spacer"></span>
+    <span class="pack" id="packInfo">sem assets</span>
+    <button class="btn primary" onclick="App.play()" title="Andar pelo mapa em primeira pessoa">▶ Jogar</button>
+  </header>
+
+  <aside class="left">
+    <div class="sec">
+      <h3>Mapa</h3>
+      <div class="row"><label>Nome</label><input type="text" id="mapName" value="Meu Mapa"></div>
+      <div class="row"><label>Autor</label><input type="text" id="mapAuthor" value=""></div>
+      <div class="row"><label>Tamanho</label>
+        <select id="mapSize" onchange="App.resize()">
+          <option value="256">256 m</option><option value="384">384 m</option>
+          <option value="512" selected>512 m</option><option value="768">768 m</option>
+        </select></div>
+      <div class="row"><label>Detalhe</label>
+        <select id="mapRes" onchange="App.resize()">
+          <option value="65">Baixo (65)</option><option value="129" selected>Médio (129)</option><option value="257">Alto (257)</option>
+        </select></div>
+      <div class="row"><label>Terreno</label>
+        <button class="btn" style="flex:1;padding:6px 4px" onclick="App.shiftAll(2)" title="Sobe o mapa inteiro 2 m">▲ +2 m</button>
+        <button class="btn" style="flex:1;padding:6px 4px" onclick="App.shiftAll(-2)" title="Desce o mapa inteiro 2 m">▼ −2 m</button></div>
+      <div class="row"><label>Mar</label><input type="number" id="seaLevel" value="0" step="1" style="flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);color:var(--fg);border-radius:5px;padding:5px 7px;font:12px var(--mono)" onchange="App.setSea(+this.value)"><span class="val">m</span></div>
+      <div class="hint">O mar fica na altura <b>Mar</b>. Tudo abaixo dela vira <b>água</b> no jogo (inclusive buracos). Quer buracos secos? Baixe o <b>Mar</b> (ex.: −20): a ilha fica no alto e os buracos acima do mar ficam secos. Para pôr água num buraco, use a ferramenta <b>Lago</b>.</div>
+      <div class="row" style="margin-top:6px"><label>Grade</label>
+        <select id="gridSize" onchange="App.setGrid(+this.value)">
+          <option value="0">Desligada</option><option value="0.5">0,5 m</option><option value="1">1 m</option><option value="2">2 m</option><option value="4">4 m</option>
+        </select></div>
+    </div>
+
+    <div class="sec">
+      <h3>Ferramentas</h3>
+      <div class="tools" id="tools"></div>
+    </div>
+
+    <div class="sec" id="brushSec">
+      <h3>Pincel</h3>
+      <div class="row"><label>Raio</label><input type="range" id="brushRadius" min="2" max="80" value="18"><span class="val" id="brushRadiusV">18 m</span></div>
+      <div class="row"><label>Força</label><input type="range" id="brushStrength" min="1" max="100" value="35"><span class="val" id="brushStrengthV">35</span></div>
+      <div class="hint" id="toolHint"></div>
+    </div>
+
+    <div class="sec" id="paintSec" style="display:none">
+      <h3>Chão (cores do jogo)</h3>
+      <div class="palette" id="palette"></div>
+    </div>
+
+    <div class="sec" id="buildSec" style="display:none">
+      <h3>Construção</h3>
+      <div class="row" data-for="road"><label>Largura</label><input type="range" id="roadWidth" min="4" max="16" step="0.5" value="7"><span class="val" id="roadWidthV">7 m</span></div>
+      <div class="row" data-for="road"><label>Calçada</label><input type="range" id="roadSide" min="0" max="5" step="0.5" value="2"><span class="val" id="roadSideV">2 m</span></div>
+      <div class="row" data-for="mureta wall"><label>Altura</label><input type="range" id="wallHeight" min="0.3" max="8" step="0.1" value="1"><span class="val" id="wallHeightV">1 m</span></div>
+      <div class="row" data-for="mureta wall"><label>Espessura</label><input type="range" id="wallThick" min="0.1" max="1" step="0.05" value="0.25"><span class="val" id="wallThickV">0.25 m</span></div>
+      <label class="check" data-for="mureta wall"><input type="checkbox" id="wallFollow"> Acompanhar o terreno</label>
+      <div class="row" data-for="slab roof"><label>Altura base</label><input type="text" id="baseY" placeholder="auto" style="flex:1"></div>
+      <div class="row" data-for="roof"><label>Telhado</label><input type="text" id="roofH" placeholder="auto" style="flex:1"></div>
+      <div class="row" data-for="slab"><label>Espessura</label><input type="range" id="slabThick" min="0.1" max="1.5" step="0.05" value="0.3"><span class="val" id="slabThickV">0.3 m</span></div>
+      <div data-for="mureta wall slab roof" style="margin-top:6px"><div class="hint" style="margin-bottom:4px">Cor</div><div class="palette" id="buildPalette"></div></div>
+      <div class="hint" id="buildHint" style="margin-top:8px"></div>
+    </div>
+
+    <div class="sec" id="placeSec" style="display:none">
+      <h3>Objeto</h3>
+      <div class="row"><label>Escala</label><input type="range" id="objScale" min="25" max="300" value="100"><span class="val" id="objScaleV">1.0×</span></div>
+      <label class="check"><input type="checkbox" id="randRot"> Rotação aleatória</label>
+      <label class="check"><input type="checkbox" id="randScale"> Escala variada (±20%)</label>
+      <label class="check"><input type="checkbox" id="stickObj" checked> Grudar / empilhar em objetos</label>
+      <div class="row" id="densityRow" style="margin-top:6px"><label>Densidade</label><input type="range" id="density" min="1" max="20" value="5"><span class="val" id="densityV">5</span></div>
+    </div>
+
+    <div class="sec">
+      <h3>Atalhos</h3>
+      <div class="hint">
+        <b>Botão direito</b> + arrastar: girar câmera<br>
+        <b>WASD</b> mover · <b>Q/E</b> descer/subir · <b>Shift</b> rápido<br>
+        <b>Roda</b>: zoom · <b>R</b>: girar objeto · <b>Del</b>: apagar selecionado<br>
+        <b>Ctrl+Z</b>: desfazer · <b>Esc</b>: sair do modo Jogar / cancelar linha<br>
+        <b>G</b>: liga/desliga a grade · <b>Alt</b>: solta sem grudar<br>
+        Rua/mureta/parede/lago: clique os pontos, <b>duplo clique</b> ou <b>Enter</b> termina, <b>Backspace</b> volta um ponto
+      </div>
+    </div>
+  </aside>
+
+  <main id="view">
+    <div class="overlay" id="overlay"></div>
+    <div class="crosshair" id="crosshair"></div>
+    <div class="toast" id="toast"></div>
+    <div class="measure" id="measure" hidden></div>
+  </main>
+
+  <aside class="right">
+    <div class="cat-head">
+      <h3>Catálogo</h3>
+      <input class="search" id="search" placeholder="Buscar modelo..." style="width:100%">
+      <div class="tabs" id="tabs"></div>
+    </div>
+    <div class="grid" id="catalog"></div>
+  </aside>
+
+  <footer>
+    <span>Cursor <b id="stCursor">—</b></span>
+    <span>Altura <b id="stHeight">—</b></span>
+    <span>Objetos <b id="stObjects">0</b></span>
+    <span>Construções <b id="stBuild">0</b></span>
+    <span>Grade <b id="stGrid">off</b></span>
+    <span>Mapa <b id="stMap">512 m · 129²</b></span>
+    <span id="stTool"></span>
+  </footer>
+</div>
+
+<input type="file" id="fileMap" accept=".json,application/json" hidden>
+<input type="file" id="fileAssets" webkitdirectory directory multiple hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(() => {
+'use strict';
+
+// ============================================================ Formato do mapa (versão 2)
+//
+// Coordenadas do mapa = coordenadas Unity a partir do canto do terreno:
+//   X: 0..WorldSize (leste), Z: 0..WorldSize (norte), Y: altura acima do nível do mar (0 = água).
+// Na cena do Three.js o eixo Z é invertido (Unity é mão esquerda; os .glb exportados também
+// vêm com Z invertido), então:  three = (X − S/2, Y, S/2 − Z).
+//
+// Terreno: grade Res×Res de alturas. Cada quadrado (c, r) vira 2 triângulos (a,b,d) e (a,d,c′)
+// com a=(c,r) b=(c+1,r) c′=(c,r+1) d=(c+1,r+1). O mod monta EXATAMENTE a mesma malha.
+// Chão: um índice da paleta do jogo por quadrado ((Res−1)²).
+
+// Cores da paleta 4×4 do chão do jogo (o pack exportado substitui pelas cores reais)
+const DEFAULT_PALETTE = { 0: '#b5b4b5', 1: '#7b7c7b', 2: '#6f5539', 3: '#4e6d31', 4: '#7b7c7b', 5: '#b5b4b5', 6: '#7b7c7b', 7: '#b5b4b5',
+  8: '#68523f', 9: '#8c6946', 10: '#c9a779', 11: '#efdcbd', 12: '#343334', 13: '#5a564f', 14: '#4a4742', 15: '#557536' };
+const GROUND_NAMES = { 15: 'Grama', 8: 'Terra', 10: 'Areia', 12: 'Asfalto', 13: 'Calçada', 14: 'Concreto', 9: 'Laranja', 3: 'Grama escura',
+  0: 'Cinza claro', 1: 'Cinza', 2: 'Marrom', 5: 'Cinza claro 2', 11: 'Creme', 4: 'Cinza 2' };
+
+const S = {
+  size: 512, res: 129, heights: null, ground: null,
+  objects: [],            // { type, id, x, y, z, rot, scale, node }
+  palette: Object.assign({}, DEFAULT_PALETTE),
+  paletteIdx: 15,
+  tool: 'raise', selected: null,
+  manifest: null, files: null, items: [], itemsByKey: {}, currentItem: null,
+  category: 'all', undo: [],
+  sea: 0, grid: 0, roads: [], walls: [], slabs: [], roofs: [], spawns: [], lakes: [],
+  draft: null, selStruct: null,
+};
+const $ = id => document.getElementById(id);
+
+// ============================================================ Three.js básico
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9cc7e8);
+scene.fog = new THREE.Fog(0x9cc7e8, 400, 1600);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
+scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5a6b3a, 0.75));
+const sun = new THREE.DirectionalLight(0xfff3dd, 0.9);
+sun.position.set(-300, 500, 200);
+scene.add(sun);
+
+const water = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000),
+  new THREE.MeshLambertMaterial({ color: 0x3f8fa8, transparent: true, opacity: 0.78 }));
+water.rotation.x = -Math.PI / 2;
+scene.add(water);
+
+const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+let terrain = null;
+const objectsGroup = new THREE.Group();
+scene.add(objectsGroup);
+
+const brush = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false }));
+brush.rotation.x = -Math.PI / 2;
+brush.renderOrder = 10;
+scene.add(brush);
+const selBox = new THREE.BoxHelper(undefined, 0x3d8bfd);
+selBox.visible = false;
+scene.add(selBox);
+let ghost = null;
+
+// ============================================================ conversão de coordenadas
+const toThree = (x, y, z) => new THREE.Vector3(x - S.size / 2, y, S.size / 2 - z);
+const fromThree = v => ({ x: v.x + S.size / 2, y: v.y, z: S.size / 2 - v.z });
+const step = () => S.size / (S.res - 1);
+
+// Altura exata da malha no ponto (x, z) do mapa (mesmos triângulos do mod)
+function heightAt(x, z) {
+  const st = step(), R = S.res;
+  const fc = x / st, fr = z / st;
+  if (fc < 0 || fr < 0 || fc > R - 1 || fr > R - 1) return null;
+  const c = Math.min(Math.floor(fc), R - 2), r = Math.min(Math.floor(fr), R - 2);
+  const fx = fc - c, fz = fr - r, H = S.heights;
+  const ha = H[r * R + c], hb = H[r * R + c + 1], hc = H[(r + 1) * R + c], hd = H[(r + 1) * R + c + 1];
+  return fx >= fz ? ha + (hb - ha) * fx + (hd - hb) * fz
+                  : ha + (hc - ha) * fz + (hd - hc) * fx;
+}
+
+// ============================================================ terreno
+function defaultIsland() {
+  const R = S.res, st = step(), c = S.size / 2;
+  S.heights = new Float32Array(R * R);
+  S.ground = new Uint8Array((R - 1) * (R - 1));
+  for (let r = 0; r < R; r++) for (let col = 0; col < R; col++) {
+    const d = Math.hypot(col * st - c, r * st - c) / c;
+    S.heights[r * R + col] = d < 0.72 ? 3 : 3 - (d - 0.72) / 0.28 * 11;
+  }
+  for (let r = 0; r < R - 1; r++) for (let col = 0; col < R - 1; col++) {
+    const h = (S.heights[r * R + col] + S.heights[(r + 1) * R + col + 1]) / 2;
+    S.ground[r * (R - 1) + col] = h < 1.6 ? 10 : 15;
+  }
+}
+
+const colorCache = {};
+function groundColor(idx) {
+  if (colorCache[idx]) return colorCache[idx];
+  const c = new THREE.Color(S.palette[idx] || S.palette[15] || '#5d8f34');
+  c.convertSRGBToLinear();
+  return (colorCache[idx] = c);
+}
+
+function buildTerrain() {
+  const R = S.res, cells = (R - 1) * (R - 1);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cells * 18), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cells * 18), 3));
+  if (terrain) { scene.remove(terrain); terrain.geometry.dispose(); }
+  terrain = new THREE.Mesh(geo, terrainMat);
+  scene.add(terrain);
+  updateTerrain();
+  $('stMap').textContent = `${S.size} m · ${R}²`;
+}
+
+function updateTerrain() {
+  const R = S.res, st = step(), half = S.size / 2, H = S.heights;
+  const pos = terrain.geometry.attributes.position.array, col = terrain.geometry.attributes.color.array;
+  let p = 0, k = 0;
+  const put = (c, r) => { pos[p++] = c * st - half; pos[p++] = H[r * R + c]; pos[p++] = half - r * st; };
+  for (let r = 0; r < R - 1; r++) for (let c = 0; c < R - 1; c++) {
+    put(c, r); put(c + 1, r); put(c + 1, r + 1);     // (a, b, d)
+    put(c, r); put(c + 1, r + 1); put(c, r + 1);     // (a, d, c′)
+    const g = groundColor(S.ground[r * (R - 1) + c]);
+    for (let v = 0; v < 6; v++) { col[k++] = g.r; col[k++] = g.g; col[k++] = g.b; }
+  }
+  terrain.geometry.attributes.position.needsUpdate = true;
+  terrain.geometry.attributes.color.needsUpdate = true;
+  terrain.geometry.computeVertexNormals();
+  terrain.geometry.computeBoundingSphere();
+  terrain.geometry.computeBoundingBox();
+}
+
+// ============================================================ raio do mouse → terreno
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function rayFromEvent(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(mouse, camera);
+  return raycaster.ray;
+}
+// Marcha pelo campo de alturas (mais rápido que testar dezenas de milhares de triângulos)
+function terrainHit(ray) {
+  const st = step() * 0.5, maxD = 3000, p = new THREE.Vector3();
+  let prev = null;
+  for (let t = 0; t < maxD; t += st) {
+    ray.at(t, p);
+    const m = fromThree(p), h = heightAt(m.x, m.z);
+    if (h !== null && p.y <= h) {
+      let lo = prev === null ? t : prev, hi = t;
+      for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2, q = ray.at(mid, new THREE.Vector3()), mq = fromThree(q), hq = heightAt(mq.x, mq.z);
+        if (hq !== null && q.y <= hq) hi = mid; else lo = mid;
+      }
+      return fromThree(ray.at(hi, new THREE.Vector3()));
+    }
+    prev = t;
+  }
+  return null;
+}
+
+// ============================================================ ferramentas
+const TOOLS = [
+  { id: 'select', ic: '⌖', name: 'Selecionar', key: '1', hint: 'Clique num objeto para selecionar. Arraste para mover. <b>R</b> gira, <b>Del</b> apaga.' },
+  { id: 'raise',  ic: '▲', name: 'Subir',      key: '2', hint: 'Segure o botão esquerdo para levantar o terreno.' },
+  { id: 'lower',  ic: '▼', name: 'Baixar',     key: '3', hint: 'Segure para afundar. Abaixo de 0 vira água.' },
+  { id: 'smooth', ic: '〰', name: 'Suavizar',   key: '4', hint: 'Arredonda picos e quinas.' },
+  { id: 'flatten',ic: '═', name: 'Nivelar',    key: '5', hint: 'Iguala à altura do ponto onde você clicou primeiro.' },
+  { id: 'paint',  ic: '🖌', name: 'Pintar',     key: '6', hint: 'Pinta o chão com as cores reais do jogo.' },
+  { id: 'place',  ic: '✚', name: 'Colocar',    key: '7', hint: 'Escolha um modelo e clique no mapa. <b>R</b> gira 90° (<b>Shift+R</b> 15°). <b>Shift + arrastar</b> faz uma fileira alinhada. Clique em cima de um objeto para empilhar.' },
+  { id: 'scatter',ic: '❀', name: 'Espalhar',   key: '8', hint: 'Segure para espalhar o modelo escolhido (ótimo para árvores).' },
+  { id: 'erase',  ic: '✖', name: 'Apagar',     key: '9', hint: 'Segure para apagar objetos e construções dentro do pincel.' },
+  { id: 'road',   ic: '⛙', name: 'Rua',        key: '',  hint: '' },
+  { id: 'mureta', ic: '▭', name: 'Mureta',     key: '',  hint: '' },
+  { id: 'wall',   ic: '▯', name: 'Parede',     key: '',  hint: '' },
+  { id: 'slab',   ic: '▬', name: 'Laje/Teto',  key: '',  hint: '' },
+  { id: 'roof',   ic: '⌂', name: 'Telhado',    key: '',  hint: '' },
+  { id: 'spawn',  ic: '⚑', name: 'Nascimento', key: '',  hint: '' },
+  { id: 'lake',   ic: '≈', name: 'Lago',       key: '',  hint: '' },
+];
+const BRUSH_TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint', 'scatter', 'erase'];
+TOOLS.forEach(t => {
+  const b = document.createElement('button');
+  b.className = 'tool'; b.dataset.tool = t.id;
+  b.innerHTML = `<span class="ic">${t.ic}</span>${t.name}<kbd>${t.key || '&nbsp;'}</kbd>`;
+  b.onclick = () => setTool(t.id);
+  $('tools').appendChild(b);
+});
+function setTool(id) {
+  if (S.draft && S.draft.tool !== id) cancelDraft();
+  rectStart = null;
+  S.tool = id;
+  document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === id));
+  const t = TOOLS.find(t => t.id === id);
+  $('toolHint').innerHTML = t.hint || BUILD_HINTS[id] || '';
+  $('stTool').textContent = t.name;
+  $('paintSec').style.display = id === 'paint' ? '' : 'none';
+  $('placeSec').style.display = (id === 'place' || id === 'scatter') ? '' : 'none';
+  $('densityRow').style.display = id === 'scatter' ? '' : 'none';
+  const isBuild = BUILD_TOOLS.includes(id);
+  $('buildSec').style.display = isBuild ? '' : 'none';
+  $('brushSec').style.display = isBuild ? 'none' : '';
+  if (isBuild) {
+    document.querySelectorAll('#buildSec [data-for]').forEach(el => el.style.display = el.dataset.for.split(' ').includes(id) ? '' : 'none');
+    $('buildHint').innerHTML = BUILD_HINTS[id] || '';
+    if (wallDefaults[id]) {
+      const d = wallDefaults[id];
+      $('wallHeight').value = d.h; $('wallThick').value = d.t; $('wallFollow').checked = d.follow;
+      $('wallHeight').dispatchEvent(new Event('input')); $('wallThick').dispatchEvent(new Event('input'));
+    }
+    buildPaletteUI();
+  }
+  brush.visible = false;
+  updateGhost();
+  if (id !== 'select') { select(null); selectStruct(null); }
+}
+
+['brushRadius', 'brushStrength', 'objScale', 'density'].forEach(id => {
+  const el = $(id), out = $(id + 'V');
+  const fmt = () => out.textContent = id === 'brushRadius' ? el.value + ' m' : id === 'objScale' ? (el.value / 100).toFixed(1) + '×' : el.value;
+  el.addEventListener('input', () => { fmt(); if (id === 'objScale') updateGhost(); });
+  fmt();
+});
+
+// ---------- pincéis de terreno
+let flattenTarget = null;
+function applyBrush(hit, dt) {
+  const R = S.res, st = step(), rad = +$('brushRadius').value, str = +$('brushStrength').value / 100;
+  const c0 = Math.max(0, Math.floor((hit.x - rad) / st)), c1 = Math.min(R - 1, Math.ceil((hit.x + rad) / st));
+  const r0 = Math.max(0, Math.floor((hit.z - rad) / st)), r1 = Math.min(R - 1, Math.ceil((hit.z + rad) / st));
+  const H = S.heights;
+  if (S.tool === 'paint') {
+    for (let r = r0; r <= Math.min(R - 2, r1); r++) for (let c = c0; c <= Math.min(R - 2, c1); c++) {
+      if (Math.hypot((c + .5) * st - hit.x, (r + .5) * st - hit.z) < rad) S.ground[r * (R - 1) + c] = S.paletteIdx;
+    }
+    updateTerrain(); return;
+  }
+  const src = S.tool === 'smooth' ? Float32Array.from(H) : null;
+  const speed = 40 * str * dt;   // metros por segundo no centro do pincel
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const d = Math.hypot(c * st - hit.x, r * st - hit.z);
+    if (d >= rad) continue;
+    const fall = 0.5 * (1 + Math.cos(Math.PI * d / rad));   // borda macia
+    const i = r * R + c;
+    if (S.tool === 'raise') H[i] += speed * fall;
+    else if (S.tool === 'lower') H[i] -= speed * fall;
+    else if (S.tool === 'flatten' && flattenTarget !== null) H[i] += (flattenTarget - H[i]) * Math.min(1, 6 * str * dt) * fall;
+    else if (S.tool === 'smooth') {
+      let sum = 0, n = 0;
+      for (let rr = Math.max(0, r - 1); rr <= Math.min(R - 1, r + 1); rr++)
+        for (let cc = Math.max(0, c - 1); cc <= Math.min(R - 1, c + 1); cc++) { sum += src[rr * R + cc]; n++; }
+      H[i] = src[i] + (sum / n - src[i]) * Math.min(1, 8 * str * dt) * fall;
+    }
+  }
+  updateTerrain();
+  snapObjectsIn(hit, rad);
+}
+
+// ============================================================ construções (ruas, muros, lajes, telhados)
+//
+// Geometria em coordenadas do mapa (X leste, Z norte, Y altura) = as mesmas do Unity a partir do
+// canto do terreno. O mod (Structures.cs) faz EXATAMENTE as mesmas contas e põe esses triângulos
+// no chão do jogo, que vai pela rede para todos os jogadores (com colisão).
+// Cada triângulo: [ax,ay,az, bx,by,bz, cx,cy,cz, cor]; a frente é cross(b−a, c−a) (regra do Unity).
+const GEO = (() => {
+  const STEP = 2, CURB = 0.18, LIFT = 0.04, SKIRT = 1.5, OVERHANG = 0.5;
+
+  function T(out, a, b, c, n, col) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    if (cx * n[0] + cy * n[1] + cz * n[2] < 0) { const t = b; b = c; c = t; }
+    out.push([a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col]);
+  }
+  function Q(out, a, b, c, d, n, col) { T(out, a, b, c, n, col); T(out, a, c, d, n, col); }
+  const P = (x, y, z) => [x, y, z];
+
+  // pontos [x,z,...] → [[x,z],...] com um ponto a cada STEP metros (mantém os vértices)
+  function resample(flat, step) {
+    const pts = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) pts.push([flat[i], flat[i + 1]]);
+    if (pts.length < 2) return pts;
+    const out = [pts[0]];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.ceil(len / step - 1e-6));
+      for (let k = 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    return out;
+  }
+  function distToPolyline(x, z, flat) {
+    let best = Infinity;
+    for (let i = 0; i + 3 < flat.length; i += 2) {
+      const ax = flat[i], az = flat[i + 1], bx = flat[i + 2], bz = flat[i + 3];
+      const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz;
+      let t = L > 0 ? ((x - ax) * dx + (z - az) * dz) / L : 0;
+      t = Math.max(0, Math.min(1, t));
+      best = Math.min(best, Math.hypot(x - (ax + dx * t), z - (az + dz * t)));
+    }
+    return best;
+  }
+  const hOr = (H, x, z, def) => { const h = H(x, z); return h === null || h === undefined ? def : h; };
+
+  // ---------------------------------------------------------------- malha de ruas
+  // 1) ponta de rua encostada no meio de outra vira vértice dela (cruzamento em T)
+  // 2) nós = pontos iguais (até 0,6 m); grau = quantos trechos saem do nó
+  // 3) quebra nos nós de grau ≥ 3 (cruzamentos) e junta trechos que só se continuam (grau 2)
+  // 4) arredonda as curvas; corta perto do cruzamento e preenche o miolo + esquinas de calçada
+  const SNAP = 0.6, CORNER = 0.5;
+  function roadNetwork(out, roadsIn, H, sea) {
+    const roads = [];
+    for (const r of roadsIn) {
+      const pts = [];
+      for (let i = 0; i + 1 < r.Points.length; i += 2) {
+        const q = [r.Points[i], r.Points[i + 1]], l = pts[pts.length - 1];
+        if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.05) pts.push(q);
+      }
+      if (pts.length < 2) continue;
+      roads.push({ pts, W: r.Width || 7, SW: r.Sidewalk === undefined ? 2 : r.Sidewalk,
+                   col: r.Color === undefined ? 12 : r.Color, scol: r.SideColor === undefined ? 13 : r.SideColor });
+    }
+    // 1) T
+    for (let a = 0; a < roads.length; a++) {
+      for (const end of [0, 1]) {
+        const ra = roads[a], E = end === 0 ? ra.pts[0] : ra.pts[ra.pts.length - 1];
+        for (let b = 0; b < roads.length; b++) {
+          if (b === a) continue;
+          const p = roads[b].pts;
+          if (p.some(v => Math.hypot(v[0] - E[0], v[1] - E[1]) < SNAP)) continue;
+          for (let k = 0; k + 1 < p.length; k++) {
+            const ax = p[k][0], az = p[k][1], dx = p[k + 1][0] - ax, dz = p[k + 1][1] - az, L = dx * dx + dz * dz;
+            if (L <= 0) continue;
+            const t = ((E[0] - ax) * dx + (E[1] - az) * dz) / L;
+            if (t <= 0 || t >= 1) continue;
+            if (Math.hypot(E[0] - (ax + dx * t), E[1] - (az + dz * t)) < SNAP) { p.splice(k + 1, 0, [E[0], E[1]]); break; }
+          }
+        }
+      }
+    }
+    // 1b) ruas que se cruzam no meio (X): o ponto de cruzamento vira vértice das duas
+    for (let a = 0; a < roads.length; a++) for (let b = a + 1; b < roads.length; b++) {
+      const pa = roads[a].pts, pb = roads[b].pts, addA = [], addB = [];
+      for (let i = 0; i + 1 < pa.length; i++) for (let j = 0; j + 1 < pb.length; j++) {
+        const x1 = pa[i][0], z1 = pa[i][1], dx1 = pa[i + 1][0] - x1, dz1 = pa[i + 1][1] - z1;
+        const x2 = pb[j][0], z2 = pb[j][1], dx2 = pb[j + 1][0] - x2, dz2 = pb[j + 1][1] - z2;
+        const den = dx1 * dz2 - dz1 * dx2;
+        if (Math.abs(den) < 1e-6) continue;
+        const t = ((x2 - x1) * dz2 - (z2 - z1) * dx2) / den, u = ((x2 - x1) * dz1 - (z2 - z1) * dx1) / den;
+        if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
+        const X = [x1 + dx1 * t, z1 + dz1 * t];
+        const near = (p, k) => Math.hypot(p[k][0] - X[0], p[k][1] - X[1]) < SNAP || Math.hypot(p[k + 1][0] - X[0], p[k + 1][1] - X[1]) < SNAP;
+        if (!near(pa, i)) addA.push([i, t, X]);
+        if (!near(pb, j)) addB.push([j, u, X]);
+      }
+      for (const [p, add] of [[pa, addA], [pb, addB]]) {
+        add.sort((m, n) => n[0] - m[0] || n[1] - m[1]);      // de trás para frente: índices continuam valendo
+        for (const [k, , X] of add) p.splice(k + 1, 0, [X[0], X[1]]);
+      }
+    }
+    // 2) nós
+    const nodes = [], nodeOf = q => {
+      for (let i = 0; i < nodes.length; i++) if (Math.hypot(nodes[i].x - q[0], nodes[i].z - q[1]) < SNAP) return i;
+      nodes.push({ x: q[0], z: q[1], deg: 0 }); return nodes.length - 1;
+    };
+    for (const r of roads) {
+      r.nid = r.pts.map(nodeOf);
+      r.nid.forEach((n, i) => nodes[n].deg += (i > 0 ? 1 : 0) + (i < r.nid.length - 1 ? 1 : 0));
+    }
+    // 3) trechos entre cruzamentos/pontas
+    let edges = [];
+    for (const r of roads) {
+      let cur = [0];
+      for (let i = 1; i < r.pts.length; i++) {
+        cur.push(i);
+        if (i === r.pts.length - 1 || nodes[r.nid[i]].deg >= 3) {
+          edges.push({ pts: cur.map(k => [nodes[r.nid[k]].x, nodes[r.nid[k]].z]), a: r.nid[cur[0]], b: r.nid[i], W: r.W, SW: r.SW, col: r.col, scol: r.scol });
+          cur = [i];
+        }
+      }
+    }
+    for (let guard = 0; guard < 1000; guard++) {
+      let merged = false;
+      for (let n = 0; n < nodes.length && !merged; n++) {
+        if (nodes[n].deg !== 2) continue;
+        const ends = [];
+        edges.forEach((e, i) => { if (e.a === n) ends.push([i, 0]); if (e.b === n) ends.push([i, 1]); });
+        if (ends.length !== 2 || ends[0][0] === ends[1][0]) continue;
+        const [i, si] = ends[0], [j, sj] = ends[1], e = edges[i], f = edges[j];
+        const ep = si === 1 ? e.pts : e.pts.slice().reverse(), ea = si === 1 ? e.a : e.b;   // termina em n
+        const fp = sj === 0 ? f.pts : f.pts.slice().reverse(), fb = sj === 0 ? f.b : f.a;   // começa em n
+        edges[i] = { pts: ep.concat(fp.slice(1)), a: ea, b: fb, W: e.W, SW: e.SW, col: e.col, scol: e.scol };
+        edges.splice(j, 1);
+        merged = true;
+      }
+      if (!merged) break;
+    }
+    // 4a) curvas arredondadas
+    for (const e of edges) {
+      const p = e.pts, outp = [p[0]];
+      for (let k = 1; k + 1 < p.length; k++) {
+        const V = p[k], P = p[k - 1], N = p[k + 1];
+        const lp = Math.hypot(P[0] - V[0], P[1] - V[1]), ln = Math.hypot(N[0] - V[0], N[1] - V[1]);
+        const ax = (P[0] - V[0]) / lp, az = (P[1] - V[1]) / lp, bx = (N[0] - V[0]) / ln, bz = (N[1] - V[1]) / ln;
+        const turn = Math.PI - Math.acos(Math.max(-1, Math.min(1, ax * bx + az * bz)));
+        if (turn < 0.14) { outp.push(V); continue; }
+        const r = Math.min(12, 0.45 * lp, 0.45 * ln);
+        const P1 = [V[0] + ax * r, V[1] + az * r], P2 = [V[0] + bx * r, V[1] + bz * r];
+        const m = Math.max(2, Math.ceil(turn / 0.26));
+        for (let s = 0; s <= m; s++) {
+          const t = s / m, u = 1 - t;
+          outp.push([u * u * P1[0] + 2 * u * t * V[0] + t * t * P2[0], u * u * P1[1] + 2 * u * t * V[1] + t * t * P2[1]]);
+        }
+      }
+      outp.push(p[p.length - 1]);
+      e.pts = outp;
+    }
+    // 4b) cruzamentos: direções, recuo
+    const ow = e => e.W / 2 + Math.max(0, e.SW);
+    const junc = [];
+    nodes.forEach((nd, n) => {
+      if (nd.deg < 3) return;
+      const arms = [];
+      edges.forEach((e, i) => {
+        if (e.a === n) arms.push({ e, end: 0 });
+        if (e.b === n) arms.push({ e, end: 1 });
+      });
+      if (arms.length < 2) return;
+      for (const am of arms) {
+        const p = am.end === 0 ? am.e.pts : am.e.pts.slice().reverse();
+        const dx = p[1][0] - p[0][0], dz = p[1][1] - p[0][1], L = Math.hypot(dx, dz) || 1;
+        am.dx = dx / L; am.dz = dz / L; am.ang = Math.atan2(am.dz, am.dx);
+      }
+      arms.sort((u, v) => u.ang - v.ang);
+      const k = arms.length;
+      for (let i = 0; i < k; i++) {
+        const A = arms[i], B = arms[(i + 1) % k];
+        let th = B.ang - A.ang; if (i === k - 1) th += 2 * Math.PI;
+        const need = th < Math.PI - 0.05 ? Math.max(ow(A.e), ow(B.e)) / Math.tan(th / 2) : 0;
+        A.needL = need; B.needR = need;
+      }
+      for (const am of arms) am.trim = Math.min(4 * ow(am.e), Math.max(ow(am.e) + CORNER, Math.max(am.needL, am.needR) + CORNER));
+      junc.push({ n, x: nd.x, z: nd.z, arms });
+    });
+    // corta as pontas no recuo
+    function cutStart(p, d) {
+      let acc = 0;
+      for (let k = 0; k + 1 < p.length; k++) {
+        const L = Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]);
+        if (acc + L >= d) { const t = (d - acc) / L; return [[p[k][0] + (p[k + 1][0] - p[k][0]) * t, p[k][1] + (p[k + 1][1] - p[k][1]) * t]].concat(p.slice(k + 1)); }
+        acc += L;
+      }
+      return null;
+    }
+    const plen = p => { let s = 0; for (let k = 0; k + 1 < p.length; k++) s += Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]); return s; };
+    for (const e of edges) { e.trimA = 0; e.trimB = 0; e.junA = null; e.junB = null; }
+    for (const J of junc) for (const am of J.arms) { if (am.end === 0) { am.e.trimA = am.trim; am.e.junA = J; } else { am.e.trimB = am.trim; am.e.junB = J; } }
+    // altura de cada cruzamento
+    for (const J of junc) {
+      let m = hOr(H, J.x, J.z, sea);
+      for (const am of J.arms) for (const s of [-1, 1]) {
+        const lx = -am.dz, lz = am.dx;
+        m = Math.max(m, hOr(H, J.x + am.dx * am.trim + lx * s * ow(am.e), J.z + am.dz * am.trim + lz * s * ow(am.e), sea));
+      }
+      J.y = m + LIFT;
+    }
+    // 5) trechos
+    for (const e of edges) {
+      const L0 = plen(e.pts);
+      if (L0 - e.trimA - e.trimB < 0.3) continue;
+      let p = e.pts;
+      if (e.trimA > 0) p = cutStart(p, e.trimA);
+      if (p && e.trimB > 0) { p = cutStart(p.slice().reverse(), e.trimB); if (p) p = p.reverse(); }
+      if (!p || p.length < 2) continue;
+      strip(out, p, e, H, sea);
+    }
+    // 6) miolo + esquinas
+    for (const J of junc) junction(out, J, ow);
+  }
+
+  // faixa de rua (asfalto + calçadas) ao longo de um caminho já cortado
+  function strip(out, flatPts, e, H, sea) {
+    const fl = []; flatPts.forEach(q => fl.push(q[0], q[1]));
+    const p = resample(fl, STEP), n = p.length;
+    const hw = e.W / 2, SW = Math.max(0, e.SW), ow = hw + SW, col = e.col, scol = e.scol;
+    const nx = [], nz = [], y = [], dist = [0];
+    for (let i = 1; i < n; i++) dist.push(dist[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+    const total = dist[n - 1];
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const L = Math.hypot(tx, tz) || 1; tx /= L; tz /= L;
+      nx.push(-tz); nz.push(tx);
+      let m = -Infinity;
+      for (const d of [0, hw, -hw, ow, -ow]) m = Math.max(m, hOr(H, p[i][0] + nx[i] * d, p[i][1] + nz[i] * d, sea));
+      let yy = m + LIFT;
+      // perto de cruzamento: nivela com o miolo
+      const BL = 6;
+      if (e.junA && dist[i] < BL) yy = e.junA.y + (yy - e.junA.y) * (dist[i] / BL);
+      if (e.junB && total - dist[i] < BL) yy = e.junB.y + (yy - e.junB.y) * ((total - dist[i]) / BL);
+      y.push(yy);
+    }
+    const at = (i, d, yy) => P(p[i][0] + nx[i] * d, yy, p[i][1] + nz[i] * d);
+    for (let i = 0; i + 1 < n; i++) {
+      const j = i + 1;
+      Q(out, at(i, hw, y[i]), at(j, hw, y[j]), at(j, -hw, y[j]), at(i, -hw, y[i]), [0, 1, 0], col);
+      if (SW <= 0) continue;
+      for (const s of [1, -1]) {
+        const nout = [(nx[i] + nx[j]) / 2 * s, 0, (nz[i] + nz[j]) / 2 * s];
+        Q(out, at(i, s * hw, y[i] + CURB), at(j, s * hw, y[j] + CURB), at(j, s * ow, y[j] + CURB), at(i, s * ow, y[i] + CURB), [0, 1, 0], scol);
+        Q(out, at(i, s * hw, y[i]), at(j, s * hw, y[j]), at(j, s * hw, y[j] + CURB), at(i, s * hw, y[i] + CURB), [-nout[0], 0, -nout[2]], scol);
+        Q(out, at(i, s * ow, y[i] + CURB), at(j, s * ow, y[j] + CURB), at(j, s * ow, y[j] - SKIRT), at(i, s * ow, y[i] - SKIRT), nout, scol);
+      }
+    }
+    for (const [i, k, open] of [[0, 1, !e.junA], [n - 1, n - 2, !e.junB]]) {
+      if (!open) continue;
+      const fwd = [p[i][0] - p[k][0], 0, p[i][1] - p[k][1]];
+      Q(out, at(i, hw, y[i]), at(i, -hw, y[i]), at(i, -hw, y[i] - SKIRT), at(i, hw, y[i] - SKIRT), fwd, col);
+      if (SW > 0) for (const s of [1, -1])
+        Q(out, at(i, s * hw, y[i] + CURB), at(i, s * ow, y[i] + CURB), at(i, s * ow, y[i] - SKIRT), at(i, s * hw, y[i] - SKIRT), fwd, scol);
+    }
+  }
+
+  // curva da esquina: de A (seguindo a rua a) até B (seguindo a rua b), pelo encontro das duas linhas
+  function cornerCurve(Ax, Az, adx, adz, Bx, Bz, bdx, bdz, straight, steps) {
+    let Cx = (Ax + Bx) / 2, Cz = (Az + Bz) / 2;
+    if (!straight) {
+      const den = adx * bdz - adz * bdx;
+      if (Math.abs(den) > 1e-4) {
+        const t = ((Bx - Ax) * bdz - (Bz - Az) * bdx) / den;
+        const ix = Ax + adx * t, iz = Az + adz * t;
+        if (Math.hypot(ix - Ax, iz - Az) < 40) { Cx = ix; Cz = iz; }
+      }
+    }
+    const pts = [];
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps, u = 1 - t;
+      pts.push([u * u * Ax + 2 * u * t * Cx + t * t * Bx, u * u * Az + 2 * u * t * Cz + t * t * Bz]);
+    }
+    return pts;
+  }
+
+  function junction(out, J, ow) {
+    const k = J.arms.length, y = J.y, steps = 6;
+    const ring = [];   // contorno do asfalto do miolo
+    for (let i = 0; i < k; i++) {
+      const A = J.arms[i], B = J.arms[(i + 1) % k];
+      let th = B.ang - A.ang; if (i === k - 1) th += 2 * Math.PI;
+      const straight = th >= Math.PI - 0.2;
+      const ahw = A.e.W / 2, bhw = B.e.W / 2, aow = ow(A.e), bow = ow(B.e);
+      const ax = -A.dz, az = A.dx, bx = -B.dz, bz = B.dx;                  // esquerda de cada braço
+      const Ex = J.x + A.dx * A.trim, Ez = J.z + A.dz * A.trim, Fx = J.x + B.dx * B.trim, Fz = J.z + B.dz * B.trim;
+      const Ar = [Ex - ax * ahw, Ez - az * ahw], Al = [Ex + ax * ahw, Ez + az * ahw];
+      const Br = [Fx - bx * bhw, Fz - bz * bhw];
+      // meio-fio de dentro (asfalto) e borda de fora da calçada, de A (lado esquerdo) até B (lado direito)
+      const inner = cornerCurve(Al[0], Al[1], -A.dx, -A.dz, Br[0], Br[1], -B.dx, -B.dz, straight, steps);
+      ring.push(Ar, ...inner);
+      const SWa = Math.max(0, A.e.SW), SWb = Math.max(0, B.e.SW);
+      if (SWa <= 0 && SWb <= 0) continue;
+      const outer = cornerCurve(Ex + ax * aow, Ez + az * aow, -A.dx, -A.dz, Fx - bx * bow, Fz - bz * bow, -B.dx, -B.dz, straight, steps);
+      const col = A.e.scol;
+      for (let s = 0; s < steps; s++) {
+        const a = inner[s], b = inner[s + 1], c = outer[s + 1], d = outer[s];
+        Q(out, P(a[0], y + CURB, a[1]), P(b[0], y + CURB, b[1]), P(c[0], y + CURB, c[1]), P(d[0], y + CURB, d[1]), [0, 1, 0], col);
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ox = (c[0] + d[0]) / 2, oz = (c[1] + d[1]) / 2;
+        Q(out, P(a[0], y, a[1]), P(b[0], y, b[1]), P(b[0], y + CURB, b[1]), P(a[0], y + CURB, a[1]), [mx - ox, 0, mz - oz], col);
+        Q(out, P(d[0], y + CURB, d[1]), P(c[0], y + CURB, c[1]), P(c[0], y - SKIRT, c[1]), P(d[0], y - SKIRT, d[1]), [ox - mx, 0, oz - mz], col);
+      }
+    }
+    // asfalto do miolo: leque a partir do centro
+    const col = J.arms[0].e.col;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3) continue;
+      T(out, P(J.x, y, J.z), P(a[0], y, a[1]), P(b[0], y, b[1]), [0, 1, 0], col);
+    }
+  }
+
+  // ---------------------------------------------------------------- caixa (lajes, pilares)
+  function box(out, corners, y0, y1, col, skipBottom) {
+    // corners: 4 pontos [x,z] em volta (qualquer sentido)
+    const c = corners, cx = (c[0][0] + c[2][0]) / 2, cz = (c[0][1] + c[2][1]) / 2;
+    Q(out, P(c[0][0], y1, c[0][1]), P(c[1][0], y1, c[1][1]), P(c[2][0], y1, c[2][1]), P(c[3][0], y1, c[3][1]), [0, 1, 0], col);
+    if (!skipBottom) Q(out, P(c[0][0], y0, c[0][1]), P(c[1][0], y0, c[1][1]), P(c[2][0], y0, c[2][1]), P(c[3][0], y0, c[3][1]), [0, -1, 0], col);
+    for (let k = 0; k < 4; k++) {
+      const a = c[k], b = c[(k + 1) % 4], mx = (a[0] + b[0]) / 2 - cx, mz = (a[1] + b[1]) / 2 - cz;
+      Q(out, P(a[0], y0, a[1]), P(b[0], y0, b[1]), P(b[0], y1, b[1]), P(a[0], y1, a[1]), [mx, 0, mz], col);
+    }
+  }
+
+  // ---------------------------------------------------------------- mureta / parede
+  function wall(out, w, H, sea) {
+    const Hh = w.Height || 1, ht = (w.Thick || 0.25) / 2, col = w.Color === undefined ? 9 : w.Color;
+    const follow = w.Base === null || w.Base === undefined;
+    const orig = []; for (let i = 0; i + 1 < w.Points.length; i += 2) orig.push([w.Points[i], w.Points[i + 1]]);
+    if (orig.length < 2) return;
+    const loop = orig.length > 2 && Math.hypot(orig[0][0] - orig[orig.length - 1][0], orig[0][1] - orig[orig.length - 1][1]) < 0.05;
+    const p = follow ? resample(w.Points, STEP) : orig, n = p.length;
+    const base = i => follow ? hOr(H, p[i][0], p[i][1], sea) : w.Base;
+    const bot = i => Math.min(base(i), hOr(H, p[i][0], p[i][1], sea)) - 0.4;
+    for (let i = 0; i + 1 < n; i++) {
+      const a = p[i], b = p[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-4) continue;
+      const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, nx = -dz * ht, nz = dx * ht;
+      const ya0 = bot(i), yb0 = bot(i + 1), ya1 = base(i) + Hh, yb1 = base(i + 1) + Hh;
+      Q(out, P(a[0] + nx, ya0, a[1] + nz), P(b[0] + nx, yb0, b[1] + nz), P(b[0] + nx, yb1, b[1] + nz), P(a[0] + nx, ya1, a[1] + nz), [-dz, 0, dx], col);
+      Q(out, P(a[0] - nx, ya0, a[1] - nz), P(b[0] - nx, yb0, b[1] - nz), P(b[0] - nx, yb1, b[1] - nz), P(a[0] - nx, ya1, a[1] - nz), [dz, 0, -dx], col);
+      Q(out, P(a[0] + nx, ya1, a[1] + nz), P(b[0] + nx, yb1, b[1] + nz), P(b[0] - nx, yb1, b[1] - nz), P(a[0] - nx, ya1, a[1] - nz), [0, 1, 0], col);
+      if (i === 0 && !loop) Q(out, P(a[0] + nx, ya0, a[1] + nz), P(a[0] - nx, ya0, a[1] - nz), P(a[0] - nx, ya1, a[1] - nz), P(a[0] + nx, ya1, a[1] + nz), [-dx, 0, -dz], col);
+      if (i + 2 === n && !loop) Q(out, P(b[0] + nx, yb0, b[1] + nz), P(b[0] - nx, yb0, b[1] - nz), P(b[0] - nx, yb1, b[1] - nz), P(b[0] + nx, yb1, b[1] + nz), [dx, 0, dz], col);
+    }
+    // pilares: mureta igual à cerca do jogo (pilar 0,4 × 0,4, 10 cm mais alto, topo reto) nas pontas e quinas;
+    // parede só fecha a emenda das quinas
+    const posts = w.Kind === 'mureta';
+    const no = orig.length, k0 = loop || posts ? 0 : 1, k1 = loop ? no - 1 : (posts ? no : no - 1);
+    for (let k = k0; k < k1; k++) {
+      const q = orig[k], A = k + 1 < no ? q : orig[k - 1], B = k + 1 < no ? orig[k + 1] : q;
+      let dx = B[0] - A[0], dz = B[1] - A[1]; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+      const hs = posts ? Math.max(0.2, ht * 1.6) : ht;
+      const c4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [q[0] + (dx * a - dz * b) * hs, q[1] + (dz * a + dx * b) * hs]);
+      const yb = follow ? hOr(H, q[0], q[1], sea) : w.Base, y0 = Math.min(yb, hOr(H, q[0], q[1], sea)) - 0.4;
+      box(out, c4, y0, yb + Hh + (posts ? 0.1 : 0), col, true);
+    }
+  }
+
+  // ---------------------------------------------------------------- retângulo girado
+  function rect(s, grow) {
+    const a = (s.RotY || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a);
+    const w = s.W / 2 + grow, d = s.D / 2 + grow;
+    const L = (lx, lz) => [s.X + lx * cs + lz * sn, s.Z - lx * sn + lz * cs];
+    return { L, corners: [L(-w, -d), L(w, -d), L(w, d), L(-w, d)], cs, sn };
+  }
+  function slab(out, s) {
+    const t = s.Thick || 0.3, col = s.Color === undefined ? 5 : s.Color;
+    box(out, rect(s, 0).corners, s.Y - t, s.Y, col, false);
+  }
+
+  // ---------------------------------------------------------------- telhado de duas águas (cumeeira no eixo Z local)
+  function roof(out, r) {
+    const col = r.Color === undefined ? 2 : r.Color, ecol = r.EndColor === undefined ? 11 : r.EndColor;
+    const hw = r.W / 2, hd = r.D / 2, Hr = r.Height || Math.max(1, r.W * 0.35), o = OVERHANG;
+    const slope = Hr / hw, R = rect(r, 0);
+    const W3 = (lx, y, lz) => { const q = R.L(lx, lz); return P(q[0], y, q[1]); };
+    const eaveY = r.Y - o * slope, top = r.Y + Hr;
+    for (const s of [-1, 1]) {
+      const nl = [s * Hr, hw, 0];   // normal local (para fora e para cima)
+      const n = [nl[0] * R.cs + nl[2] * R.sn, nl[1], -nl[0] * R.sn + nl[2] * R.cs];
+      const a = W3(s * (hw + o), eaveY, -hd - o), b = W3(s * (hw + o), eaveY, hd + o), c = W3(0, top, hd + o), d = W3(0, top, -hd - o);
+      Q(out, a, b, c, d, n, col);
+      Q(out, a, b, c, d, [-n[0], -n[1], -n[2]], col);
+    }
+    for (const s of [-1, 1]) {
+      const n = [s * R.sn, 0, s * R.cs];
+      const a = W3(-hw, r.Y, s * hd), b = W3(hw, r.Y, s * hd), c = W3(0, top, s * hd);
+      T(out, a, b, c, n, ecol);
+      T(out, a, b, c, [-n[0], 0, -n[2]], ecol);
+    }
+  }
+
+  function all(m, H) {
+    const out = [], sea = m.SeaLevel || 0, roads = m.Roads || [];
+    roadNetwork(out, roads, H, sea);
+    for (const w of m.Walls || []) wall(out, w, H, sea);
+    for (const s of m.Slabs || []) slab(out, s);
+    for (const r of m.Roofs || []) roof(out, r);
+    return out;
+  }
+  return { all, roadNetwork, wall, slab, roof, resample, distToPolyline };
+})();
+
+// ============================================================ objetos
+const itemKey = (type, id) => type + ':' + id;
+
+function placeholder(type) {
+  const g = new THREE.Group();
+  if (type === 'vegetation') {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 6), new THREE.MeshLambertMaterial({ color: 0x6b4a2e }));
+    trunk.position.y = 1.1;
+    const top = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4.5, 7), new THREE.MeshLambertMaterial({ color: 0x3f7a35, flatShading: true }));
+    top.position.y = 4.2;
+    g.add(trunk, top);
+  } else if (type === 'house') {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(9, 5, 9), new THREE.MeshLambertMaterial({ color: 0xc9b79a }));
+    box.position.y = 2.5; g.add(box);
+  } else {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xb0884f }));
+    box.position.y = 0.5; g.add(box);
+  }
+  return g;
+}
+
+const modelCache = {};
+const gltfLoader = new THREE.GLTFLoader();
+const readBuffer = f => f.arrayBuffer ? f.arrayBuffer() : f.getFile().then(x => x.arrayBuffer());
+function loadModel(item) {
+  if (!item || !S.files) return Promise.resolve(null);
+  const k = itemKey(item.type, item.id);
+  if (!modelCache[k]) {
+    const file = S.files[item.file];
+    modelCache[k] = !file ? Promise.resolve(null) :
+      readBuffer(file).then(buf => new Promise(res => gltfLoader.parse(buf, '', g => res(g.scene),
+        err => { console.warn('GLB', item.file, err); res(null); })));
+  }
+  return modelCache[k];
+}
+
+// móveis de uma casa pronta: lidos do houses/house_N.bin que o mod exportou (mesmas posições do jogo)
+const houseFurniCache = {};
+function houseFurniture(id) {
+  const path = 'houses/house_' + id + '.bin';
+  if (!houseFurniCache[id]) {
+    const file = S.files && S.files[path];
+    houseFurniCache[id] = !file ? Promise.resolve([]) : readBuffer(file).then(buf => {
+      const v = new DataView(buf); let o = 0;
+      const i32 = () => { const r = v.getInt32(o, true); o += 4; return r; }, f32 = () => { const r = v.getFloat32(o, true); o += 4; return r; };
+      if (v.getUint32(0, true) !== 0x31484258) return [];
+      o = 4; const vc = i32(); o += vc * 20; const tc = i32(); o += tc * 4;
+      const n = i32(), out = [];
+      for (let k = 0; k < n; k++) out.push({ id: i32(), p: [f32(), f32(), f32()], q: [f32(), f32(), f32(), f32()], s: [f32(), f32(), f32()] });
+      return out;
+    }).catch(err => { console.warn('casa', path, err); return []; });
+  }
+  return houseFurniCache[id];
+}
+function addHouseFurniture(holder, o) {
+  houseFurniture(o.id).then(list => list.forEach(f => {
+    loadModel(S.itemsByKey[itemKey('furniture', f.id)]).then(model => {
+      if (!model || !holder.parent) return;
+      const m = model.clone(true);
+      // Unity → cena: Z invertido (o mesmo que o exportador de modelos faz)
+      m.position.set(f.p[0], f.p[1], -f.p[2]);
+      m.quaternion.set(-f.q[0], -f.q[1], f.q[2], f.q[3]);
+      m.scale.set(f.s[0], f.s[1], f.s[2]);
+      m.userData.houseFurni = true;
+      holder.add(m);
+    });
+  }));
+}
+function makeVisual(o) {
+  const item = S.itemsByKey[itemKey(o.type, o.id)];
+  const holder = new THREE.Group();
+  holder.userData.obj = o;
+  const ph = placeholder(o.type);
+  holder.add(ph);
+  loadModel(item).then(model => {
+    if (!model || !holder.parent) return;
+    holder.remove(ph);
+    holder.add(model.clone(true));
+    if (o.type === 'house') addHouseFurniture(holder, o);
+    if (S.selected === o) selBox.setFromObject(holder);
+  });
+  return holder;
+}
+
+function syncNode(o) {
+  if (!o.node) { o.node = makeVisual(o); objectsGroup.add(o.node); }
+  o.node.position.copy(toThree(o.x, o.y, o.z));
+  o.node.rotation.set(0, -o.rot * Math.PI / 180, 0);   // Z invertido → gira no sentido oposto
+  o.node.scale.setScalar(o.scale);
+}
+
+function addObject(type, id, x, z, rot, scale, yIn) {
+  const y = yIn === undefined ? heightAt(x, z) : yIn;
+  if (y === null) return null;
+  const o = { type, id, x, y, z, rot, scale, node: null };
+  S.objects.push(o);
+  syncNode(o);
+  $('stObjects').textContent = S.objects.length;
+  return o;
+}
+function removeObject(o) {
+  const i = S.objects.indexOf(o);
+  if (i >= 0) S.objects.splice(i, 1);
+  if (o.node) objectsGroup.remove(o.node);
+  if (S.selected === o) select(null);
+  $('stObjects').textContent = S.objects.length;
+}
+function snapObjectsIn(hit, rad) {
+  for (const o of S.objects) if (Math.hypot(o.x - hit.x, o.z - hit.z) < rad + 2) {
+    const y = heightAt(o.x, o.z); if (y !== null) { o.y = y; syncNode(o); }
+  }
+  if (S.selected) selBox.setFromObject(S.selected.node);
+}
+function rebuildAllObjects() {
+  objectsGroup.clear();
+  S.objects.forEach(o => { o.node = null; syncNode(o); });
+  $('stObjects').textContent = S.objects.length;
+}
+
+function select(o) {
+  S.selected = o;
+  if (o) S.selStruct = null;
+  selBox.visible = !!o;
+  if (o) selBox.setFromObject(o.node);
+}
+function pickObject(e) {
+  raycaster.ray.copy(rayFromEvent(e));
+  const hits = raycaster.intersectObjects(objectsGroup.children, true);
+  for (const h of hits) { let n = h.object; while (n && !n.userData.obj) n = n.parent; if (n) return n.userData.obj; }
+  return null;
+}
+
+function currentScale() {
+  let s = +$('objScale').value / 100;
+  if ($('randScale').checked) s *= 0.8 + Math.random() * 0.4;
+  return s;
+}
+let ghostRot = 0;
+function updateGhost() {
+  if (ghost) { scene.remove(ghost); ghost = null; }
+  if (S.tool !== 'place' || !S.currentItem) return;
+  const it = S.currentItem, g = new THREE.Group();
+  g.add(placeholder(it.type));
+  ghost = g;
+  scene.add(g);
+  loadModel(it).then(model => {
+    if (!model || ghost !== g) return;
+    g.clear();
+    const m = model.clone(true);
+    m.traverse(n => { if (n.isMesh) { n.material = n.material.clone(); n.material.transparent = true; n.material.opacity = 0.55; n.material.depthWrite = false; } });
+    g.add(m);
+  });
+  g.scale.setScalar(+$('objScale').value / 100);
+  g.visible = false;
+}
+
+
+// ============================================================ construções no editor
+const structGroup = new THREE.Group();   // ruas, muros, lajes, telhados (sólidos)
+const markGroup = new THREE.Group();     // nascimentos e lagos
+scene.add(structGroup, markGroup);
+const structMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+const lakeMat = new THREE.MeshLambertMaterial({ color: 0x3f8fa8, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
+const spawnMat = new THREE.MeshLambertMaterial({ color: 0x5ab86a });
+const BUILD_TOOLS = ['road', 'mureta', 'wall', 'slab', 'roof', 'spawn', 'lake'];
+const LINE_TOOLS = ['road', 'mureta', 'wall', 'lake'];
+const buildColor = { mureta: 9, wall: 11, slab: 5, roof: 2 };
+const LISTS = ['roads', 'walls', 'slabs', 'roofs', 'spawns', 'lakes'];
+
+function mapForGeo() {
+  return { SeaLevel: S.sea, Roads: S.roads, Walls: S.walls, Slabs: S.slabs, Roofs: S.roofs };
+}
+function trisToMesh(tris) {
+  const pos = new Float32Array(tris.length * 9), col = new Float32Array(tris.length * 9);
+  tris.forEach((t, i) => {
+    for (let v = 0; v < 3; v++) {
+      const q = toThree(t[v * 3], t[v * 3 + 1], t[v * 3 + 2]);
+      pos.set([q.x, q.y, q.z], i * 9 + v * 3);
+      const c = groundColor(t[9]);
+      col.set([c.r, c.g, c.b], i * 9 + v * 3);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, structMat);
+}
+const geoH = (x, z) => heightAt(x, z);
+function rebuildStructures() {
+  structGroup.children.forEach(m => m.geometry.dispose()); structGroup.clear();
+  markGroup.children.forEach(m => m.geometry && m.geometry.dispose()); markGroup.clear();
+  const add = (list, item, tris) => { if (!tris.length) return; const m = trisToMesh(tris); m.userData.struct = { list, item }; structGroup.add(m); };
+  { const t = []; GEO.roadNetwork(t, S.roads, geoH, S.sea); add('roads', null, t); }   // todas as ruas juntas (cruzamentos)
+  for (const w of S.walls) { const t = []; GEO.wall(t, w, geoH, S.sea); add('walls', w, t); }
+  for (const s of S.slabs) { const t = []; GEO.slab(t, s); add('slabs', s, t); }
+  for (const r of S.roofs) { const t = []; GEO.roof(t, r); add('roofs', r, t); }
+  for (const sp of S.spawns) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.8, 12), spawnMat); body.position.y = 0.9;
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 8), spawnMat); arrow.position.set(0, 1.2, -0.8); arrow.rotation.x = -Math.PI / 2;
+    g.add(body, arrow);
+    g.position.copy(toThree(sp.X, sp.Y, sp.Z)); g.rotation.y = -sp.RotY * Math.PI / 180;
+    g.traverse(n => n.userData.struct = { list: 'spawns', item: sp });
+    markGroup.add(g);
+  }
+  for (const l of S.lakes) {
+    const pts = []; for (let i = 0; i + 1 < l.Points.length; i += 2) pts.push(new THREE.Vector2(l.Points[i], l.Points[i + 1]));
+    if (pts.length < 3) continue;
+    const faces = THREE.ShapeUtils.triangulateShape(pts, []);
+    const pos = [];
+    faces.forEach(f => f.forEach(k => { const q = toThree(pts[k].x, l.Level, pts[k].y); pos.push(q.x, q.y, q.z); }));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, lakeMat); m.userData.struct = { list: 'lakes', item: l };
+    markGroup.add(m);
+  }
+  $('stObjects').textContent = S.objects.length;
+  $('stBuild').textContent = S.roads.length + S.walls.length + S.slabs.length + S.roofs.length;
+}
+let structTimer = 0;
+const structSoon = () => { clearTimeout(structTimer); structTimer = setTimeout(rebuildStructures, 120); };
+
+// ---------- grade e encaixes
+function snapGrid(p) {
+  if (!S.grid) return p;
+  return { x: Math.round(p.x / S.grid) * S.grid, y: p.y, z: Math.round(p.z / S.grid) * S.grid };
+}
+// Ponto da rua: gruda em pontas/trechos de outras ruas (até 6 m) para formar cruzamentos
+function snapRoadPoint(p, draftPts) {
+  let best = null, bd = 6;
+  for (const r of S.roads) {
+    const f = r.Points;
+    for (let i = 0; i + 1 < f.length; i += 2) {
+      const d = Math.hypot(f[i] - p.x, f[i + 1] - p.z);
+      if (d < bd) { bd = d; best = { x: f[i], z: f[i + 1] }; }
+    }
+  }
+  if (best) return { x: best.x, y: p.y, z: best.z, snapped: true };
+  bd = 4;
+  for (const r of S.roads) {
+    const f = r.Points;
+    for (let i = 0; i + 3 < f.length; i += 2) {
+      const ax = f[i], az = f[i + 1], dx = f[i + 2] - ax, dz = f[i + 3] - az, L = dx * dx + dz * dz;
+      if (!L) continue;
+      const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / L)), qx = ax + dx * t, qz = az + dz * t;
+      const d = Math.hypot(qx - p.x, qz - p.z);
+      if (d < bd) { bd = d; best = { x: qx, z: qz }; }
+    }
+  }
+  if (best) return { x: best.x, y: p.y, z: best.z, snapped: true };
+  return snapGrid(p);
+}
+function snapWallPoint(p) {
+  let best = null, bd = 1.2;
+  for (const w of S.walls) for (let i = 0; i + 1 < w.Points.length; i += 2) {
+    const d = Math.hypot(w.Points[i] - p.x, w.Points[i + 1] - p.z);
+    if (d < bd) { bd = d; best = { x: w.Points[i], z: w.Points[i + 1] }; }
+  }
+  if (S.draft) { const f = S.draft.pts; if (f.length >= 3) { const d = Math.hypot(f[0].x - p.x, f[0].z - p.z); if (d < bd) best = { x: f[0].x, z: f[0].z }; } }
+  return best ? { x: best.x, y: p.y, z: best.z, snapped: true } : snapGrid(p);
+}
+
+// Superfície sob o mouse: terreno, objetos e construções (para empilhar)
+function surfaceHit(e) {
+  const ray = rayFromEvent(e), th = terrainHit(ray);
+  raycaster.ray.copy(ray);
+  const targets = [...objectsGroup.children, ...structGroup.children];
+  const hits = raycaster.intersectObjects(targets, true);
+  for (const h of hits) {
+    let n = h.object, obj = null, st = null;
+    while (n) { if (n.userData.obj) { obj = n.userData.obj; break; } if (n.userData.struct) { st = n.userData.struct; break; } n = n.parent; }
+    if (obj === dragObj && obj) continue;
+    const m = fromThree(h.point);
+    if (th) { const tp = toThree(th.x, th.y, th.z); if (tp.distanceTo(raycaster.ray.origin) < h.distance - 0.01) break; }
+    return { x: m.x, y: m.y, z: m.z, onObj: obj, onStruct: st };
+  }
+  return th;
+}
+function mapBox(o) {
+  const b = new THREE.Box3().setFromObject(o.node), h = S.size / 2;
+  return { x0: b.min.x + h, x1: b.max.x + h, z0: h - b.max.z, z1: h - b.min.z, y0: b.min.y, y1: b.max.y };
+}
+function itemHalf(item, scale, rot) {
+  const s = item && item.size ? item.size : [1, 1, 1];
+  let hx = s[0] * scale / 2, hz = s[2] * scale / 2;
+  if (Math.round(rot / 90) % 2 !== 0) { const t = hx; hx = hz; hz = t; }
+  return { hx, hz };
+}
+// Onde colocar (com grade, empilhar em cima e grudar do lado de objetos próximos)
+function placement(e, item, scale, rot, ignore) {
+  const hit = surfaceHit(e);
+  if (!hit) return null;
+  const stick = $('stickObj').checked && !e.altKey;
+  if (hit.onObj && stick) {
+    // em cima de um objeto: centraliza e pousa no topo dele
+    const b = mapBox(hit.onObj);
+    if (hit.y > b.y1 - 0.25) return { x: hit.onObj.x, y: b.y1, z: hit.onObj.z };
+  }
+  let p = snapGrid(hit);
+  if (stick && item) {
+    const { hx, hz } = itemHalf(item, scale, rot);
+    let best = null, bd = 0.9;
+    for (const o of S.objects) {
+      if (o === ignore || Math.hypot(o.x - p.x, o.z - p.z) > 15) continue;
+      const b = mapBox(o), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+      const overZ = Math.abs(p.z - cz) < (b.z1 - b.z0) / 2 + hz, overX = Math.abs(p.x - cx) < (b.x1 - b.x0) / 2 + hx;
+      const cand = [];
+      if (overZ) { cand.push({ x: b.x1 + hx, z: Math.abs(p.z - cz) < 0.8 ? cz : p.z }); cand.push({ x: b.x0 - hx, z: Math.abs(p.z - cz) < 0.8 ? cz : p.z }); }
+      if (overX) { cand.push({ x: Math.abs(p.x - cx) < 0.8 ? cx : p.x, z: b.z1 + hz }); cand.push({ x: Math.abs(p.x - cx) < 0.8 ? cx : p.x, z: b.z0 - hz }); }
+      for (const c of cand) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = { x: c.x, z: c.z, y: Math.max(b.y0, hit.y) }; } }
+    }
+    if (best) p = { x: best.x, y: hit.y, z: best.z };
+  }
+  if (!hit.onObj && !hit.onStruct) { const g = heightAt(p.x, p.z); if (g !== null) p.y = g; }
+  return p;
+}
+
+// ---------- desenho de linhas (rua, mureta, parede, lago)
+const draftLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffd34d, depthTest: false }));
+draftLine.renderOrder = 11; scene.add(draftLine);
+const draftDots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffd34d, size: 7, sizeAttenuation: false, depthTest: false }));
+draftDots.renderOrder = 11; scene.add(draftDots);
+function updateDraftLine(cursor) {
+  const pts = (S.draft ? S.draft.pts : []).map(p => toThree(p.x, p.y + 0.6, p.z));
+  if (S.draft && cursor) pts.push(toThree(cursor.x, cursor.y + 0.6, cursor.z));
+  draftLine.geometry.setFromPoints(pts); draftDots.geometry.setFromPoints(pts);
+  draftLine.visible = draftDots.visible = pts.length > 0;
+}
+function draftPoint(hit, e) {
+  let p;
+  if (S.tool === 'road') p = snapRoadPoint(hit);
+  else if (S.tool === 'mureta' || S.tool === 'wall') p = snapWallPoint(hit);
+  else p = snapGrid(hit);
+  // Shift: trava o ângulo em passos de 15° a partir do último ponto
+  const last = S.draft && S.draft.pts[S.draft.pts.length - 1];
+  if (e && e.shiftKey && last && !p.snapped) {
+    const L = Math.hypot(p.x - last.x, p.z - last.z), a = Math.round(Math.atan2(p.z - last.z, p.x - last.x) / (Math.PI / 12)) * (Math.PI / 12);
+    const x = last.x + Math.cos(a) * L, z = last.z + Math.sin(a) * L, g = heightAt(x, z);
+    p = { x, z, y: g === null ? p.y : g };
+  }
+  return p;
+}
+function addDraftPoint(hit, e) {
+  const p = draftPoint(hit, e);
+  if (!S.draft) S.draft = { tool: S.tool, pts: [] };
+  const last = S.draft.pts[S.draft.pts.length - 1];
+  if (last && Math.hypot(last.x - p.x, last.z - p.z) < 0.3) return;
+  S.draft.pts.push(p);
+  // parede/mureta fechando no primeiro ponto termina sozinha
+  if ((S.tool === 'mureta' || S.tool === 'wall') && S.draft.pts.length > 2 && p.x === S.draft.pts[0].x && p.z === S.draft.pts[0].z) finishDraft();
+  updateDraftLine(null);
+}
+function finishDraft() {
+  const d = S.draft; S.draft = null; updateDraftLine(null); setPreview(null);
+  if (!d || d.pts.length < 2 || (d.tool === 'lake' && d.pts.length < 3)) return;
+  pushUndo();
+  const flat = []; d.pts.forEach(p => flat.push(r2(p.x), r2(p.z)));
+  if (d.tool === 'road') {
+    S.roads.push({ Points: flat, Width: +$('roadWidth').value, Sidewalk: +$('roadSide').value });
+  } else if (d.tool === 'mureta' || d.tool === 'wall') {
+    const follow = $('wallFollow').checked;
+    let base = null;
+    if (!follow) { base = -Infinity; GEO.resample(flat, 1).forEach(q => { const h = heightAt(q[0], q[1]); if (h !== null) base = Math.max(base, h); }); base = r2(base); }
+    S.walls.push({ Kind: d.tool === 'wall' ? 'parede' : 'mureta', Points: flat, Height: +$('wallHeight').value, Thick: +$('wallThick').value, Color: buildColor[d.tool], Base: base });
+  } else if (d.tool === 'lake') {
+    let lvl = Infinity; d.pts.forEach(p => { const h = heightAt(p.x, p.z); if (h !== null) lvl = Math.min(lvl, h); });
+    if (!isFinite(lvl)) return;
+    S.lakes.push({ Points: flat, Level: r2(lvl - 0.3) });
+    toast('Lago criado no nível ' + (lvl - 0.3).toFixed(1) + ' m (água só aparece para quem tem o mod)');
+  }
+  rebuildStructures();
+}
+function cancelDraft() { S.draft = null; updateDraftLine(null); if (typeof setPreview === 'function') setPreview(null); }
+
+// ---------- retângulos (laje, telhado)
+const rectHelper = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0xffd34d, depthTest: false }));
+rectHelper.visible = false; rectHelper.renderOrder = 11; scene.add(rectHelper);
+let rectStart = null;
+function supportY(x0, z0, x1, z1) {
+  // topo de paredes dentro/sob o retângulo; senão o ponto mais alto do terreno + 3 m
+  let top = -Infinity;
+  for (const w of S.walls) {
+    const pts = GEO.resample(w.Points, 1);
+    for (const q of pts) if (q[0] >= x0 - 0.6 && q[0] <= x1 + 0.6 && q[1] >= z0 - 0.6 && q[1] <= z1 + 0.6) {
+      const b = w.Base === null || w.Base === undefined ? heightAt(q[0], q[1]) : w.Base;
+      if (b !== null) top = Math.max(top, b + w.Height);
+    }
+  }
+  if (isFinite(top)) return top;
+  let g = -Infinity;
+  for (let x = x0; x <= x1; x += 1) for (let z = z0; z <= z1; z += 1) { const h = heightAt(x, z); if (h !== null) g = Math.max(g, h); }
+  return (isFinite(g) ? g : 0) + 3;
+}
+function rectFrom(a, b) {
+  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
+  return { x0, x1, z0, z1 };
+}
+function showRect(a, b) {
+  const r = rectFrom(a, b), y = supportY(r.x0, r.z0, r.x1, r.z1);
+  const c = toThree((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2);
+  rectHelper.position.copy(c); rectHelper.scale.set(Math.max(0.1, r.x1 - r.x0), 0.3, Math.max(0.1, r.z1 - r.z0));
+  rectHelper.visible = true;
+}
+// laje/telhado a partir de um retângulo (o mesmo para a prévia e para o definitivo)
+function rectPiece(tool, r) {
+  const W = r.x1 - r.x0, D = r.z1 - r.z0;
+  const manual = parseFloat(String($('baseY').value).replace(',', '.'));
+  const Y = r2(isFinite(manual) ? manual : supportY(r.x0, r.z0, r.x1, r.z1));
+  const X = r2((r.x0 + r.x1) / 2), Z = r2((r.z0 + r.z1) / 2);
+  if (tool === 'slab') return { X, Z, W: r2(W), D: r2(D), RotY: 0, Y, Thick: +$('slabThick').value, Color: buildColor.slab };
+  // cumeeira no lado comprido
+  const rot = W > D ? 90 : 0, w = W > D ? D : W, d = W > D ? W : D;
+  const mh = parseFloat(String($('roofH').value).replace(',', '.'));
+  return { X, Z, W: r2(w), D: r2(d), RotY: rot, Y, Height: r2(isFinite(mh) ? mh : Math.max(1, w * 0.35)), Color: buildColor.roof, EndColor: 11 };
+}
+function rectTris(tool, r) {
+  const t = [], o = rectPiece(tool, r);
+  if (tool === 'slab') GEO.slab(t, o); else GEO.roof(t, o);
+  return t;
+}
+function finishRect(a, b) {
+  rectHelper.visible = false; setPreview(null);
+  const r = rectFrom(a, b), W = r.x1 - r.x0, D = r.z1 - r.z0;
+  if (W < 1 || D < 1) { toast('Arraste um retângulo maior'); return; }
+  pushUndo();
+  (S.tool === 'slab' ? S.slabs : S.roofs).push(rectPiece(S.tool, r));
+  rebuildStructures();
+}
+
+// ---------- laje/telhado: plano no topo das paredes + encaixe automático
+let rectDown = null, rectPlaneY = 0, rowStart = null;
+function planePoint(e, y) {
+  const ray = rayFromEvent(e), q = toThree(0, y, 0).y;
+  if (Math.abs(ray.direction.y) < 1e-4) return null;
+  const t = (q - ray.origin.y) / ray.direction.y;
+  if (t <= 0) return null;
+  return fromThree(ray.origin.clone().addScaledVector(ray.direction, t));
+}
+// grupos de paredes/muretas ligadas pelas pontas
+function wallClusters() {
+  const ws = S.walls.filter(w => w.Kind === 'parede' || w.Kind === undefined || w.Kind === 'mureta');
+  const parent = ws.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  const pts = w => { const r = []; for (let i = 0; i + 1 < w.Points.length; i += 2) r.push([w.Points[i], w.Points[i + 1]]); return r; };
+  for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++)
+    if (pts(ws[i]).some(a => pts(ws[j]).some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.4))) parent[find(i)] = find(j);
+  const groups = {};
+  ws.forEach((w, i) => (groups[find(i)] = groups[find(i)] || []).push(w));
+  return Object.values(groups).map(g => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, th = 0;
+    g.forEach(w => { th = Math.max(th, w.Thick || 0.25); pts(w).forEach(([x, z]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }); });
+    return { walls: g, x0: x0 - th / 2, x1: x1 + th / 2, z0: z0 - th / 2, z1: z1 + th / 2 };
+  });
+}
+function fitToWalls(p) {
+  const c = wallClusters().filter(b => p.x >= b.x0 - 0.5 && p.x <= b.x1 + 0.5 && p.z >= b.z0 - 0.5 && p.z <= b.z1 + 0.5 && b.x1 - b.x0 > 1 && b.z1 - b.z0 > 1)
+    .sort((a, b) => (a.x1 - a.x0) * (a.z1 - a.z0) - (b.x1 - b.x0) * (b.z1 - b.z0))[0];
+  if (!c) { rectHelper.visible = false; toast('Clique dentro de um contorno de paredes, ou arraste um retângulo'); return; }
+  finishRect({ x: c.x0, z: c.z0 }, { x: c.x1, z: c.z1 });
+}
+// fileira de objetos iguais, encostados, todos virados para o mesmo lado
+function rowPositions(a, b) {
+  const it = S.currentItem, sc = +$('objScale').value / 100, { hx, hz } = itemHalf(it, sc, ghostRot);
+  const L = Math.hypot(b.x - a.x, b.z - a.z);
+  if (L < 0.1) return [a];
+  const dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, step = 2 * (Math.abs(hx * dx) + Math.abs(hz * dz)) + 0.02;
+  const n = Math.min(200, Math.floor(L / step) + 1), out = [];
+  for (let i = 0; i < n; i++) {
+    const x = a.x + dx * step * i, z = a.z + dz * step * i, g = heightAt(x, z);
+    out.push({ x, z, y: Math.abs(a.y - (heightAt(a.x, a.z) ?? a.y)) > 0.05 ? a.y : (g === null ? a.y : g) });
+  }
+  return out;
+}
+function finishRow(a, e) {
+  const b = placement(e, S.currentItem, +$('objScale').value / 100, ghostRot);
+  if (!b) return;
+  const pos = rowPositions(a, b);
+  pushUndo();
+  pos.forEach(q => addObject(S.currentItem.type, S.currentItem.id, q.x, q.z, ghostRot, currentScale(), q.y));
+  toast(pos.length + ' objetos em fileira');
+}
+
+// ---------- onde estou desenhando: marcador, prévia e medidas
+const cursorMark = new THREE.Group();
+{
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd34d, depthTest: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 32), ringMat); ring.rotation.x = -Math.PI / 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 16), ringMat); dot.rotation.x = -Math.PI / 2;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3, 6), ringMat); pole.position.y = 1.5;
+  cursorMark.add(ring, dot, pole); cursorMark.renderOrder = 12;
+  cursorMark.traverse(n => n.renderOrder = 12);
+  cursorMark.userData.mat = ringMat; cursorMark.visible = false; scene.add(cursorMark);
+}
+const previewMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, transparent: true, opacity: 0.6, depthWrite: false });
+let previewMesh = null;
+const gridHelp = new THREE.GridHelper(48, 48, 0xffd34d, 0x8a7a40);
+gridHelp.material.transparent = true; gridHelp.material.opacity = 0.35; gridHelp.visible = false; scene.add(gridHelp);
+function setPreview(tris) {
+  if (previewMesh) { scene.remove(previewMesh); previewMesh.geometry.dispose(); previewMesh = null; }
+  if (!tris || !tris.length) return;
+  previewMesh = trisToMesh(tris); previewMesh.material = previewMat; previewMesh.renderOrder = 5; scene.add(previewMesh);
+}
+function showMeasure(e, html) {
+  const m = $('measure');
+  if (!html) { m.hidden = true; return; }
+  const r = $('view').getBoundingClientRect();
+  m.innerHTML = html; m.style.left = (e.clientX - r.left) + 'px'; m.style.top = (e.clientY - r.top) + 'px'; m.hidden = false;
+}
+const fmt = v => v.toFixed(1).replace('.', ',');
+function buildHover(e) {
+  const tool = S.tool, isBuild = BUILD_TOOLS.includes(tool) || (tool === 'place' && rowStart);
+  if (!isBuild || play.on) { cursorMark.visible = false; gridHelp.visible = false; showMeasure(e, null); if (!S.draft && !rectStart) setPreview(null); return; }
+  let cur = null, label = null, tris = null;
+  if (LINE_TOOLS.includes(tool) || tool === 'spawn') {
+    const sp = surfaceHit(e);
+    if (sp) cur = tool === 'spawn' ? snapGrid(sp) : draftPoint(sp, e);
+    if (cur && tool === 'spawn') cur.y = sp.y;
+    updateDraftLine(S.draft ? cur : null);
+    if (S.draft && cur) {
+      const pts = S.draft.pts.concat([cur]), flat = []; pts.forEach(q => flat.push(q.x, q.z));
+      const last = S.draft.pts[S.draft.pts.length - 1], seg = Math.hypot(cur.x - last.x, cur.z - last.z);
+      let tot = 0; for (let i = 1; i < pts.length; i++) tot += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      const ang = ((Math.atan2(cur.z - last.z, cur.x - last.x) * 180 / Math.PI) + 360) % 360;
+      label = `<b>${fmt(seg)} m</b> · ${Math.round(ang)}° · total ${fmt(tot)} m`;
+      tris = [];
+      if (tool === 'road') GEO.roadNetwork(tris, [{ Points: flat, Width: +$('roadWidth').value, Sidewalk: +$('roadSide').value }], geoH, S.sea);
+      else if (tool === 'mureta' || tool === 'wall') {
+        let base = null;
+        if (!$('wallFollow').checked) { base = -Infinity; GEO.resample(flat, 1).forEach(q => { const hh = heightAt(q[0], q[1]); if (hh !== null) base = Math.max(base, hh); }); }
+        GEO.wall(tris, { Kind: tool === 'wall' ? 'parede' : 'mureta', Points: flat, Height: +$('wallHeight').value, Thick: +$('wallThick').value, Color: buildColor[tool], Base: base }, geoH, S.sea);
+      }
+    } else if (cur) label = cur.snapped ? '<b>encaixa aqui</b>' : (tool === 'spawn' ? 'clique para pôr o nascimento' : 'clique para começar');
+  } else if (tool === 'slab' || tool === 'roof') {
+    if (rectStart) {
+      const b = planePoint(e, rectPlaneY);
+      if (b) {
+        cur = snapWallPoint(b); cur.y = rectPlaneY; showRect(rectStart, cur);
+        const r = rectFrom(rectStart, cur), W = r.x1 - r.x0, D = r.z1 - r.z0;
+        label = `<b>${fmt(W)} × ${fmt(D)} m</b> · altura ${fmt(rectPlaneY)} m`;
+        if (W >= 1 && D >= 1) tris = rectTris(tool, r);
+      }
+    } else {
+      const sp = surfaceHit(e);
+      if (sp) {
+        cur = snapWallPoint(sp);
+        const c = wallClusters().filter(b => sp.x >= b.x0 - 0.5 && sp.x <= b.x1 + 0.5 && sp.z >= b.z0 - 0.5 && sp.z <= b.z1 + 0.5 && b.x1 - b.x0 > 1 && b.z1 - b.z0 > 1)
+          .sort((a, b) => (a.x1 - a.x0) * (a.z1 - a.z0) - (b.x1 - b.x0) * (b.z1 - b.z0))[0];
+        if (c) {
+          // prévia do encaixe automático
+          const W = c.x1 - c.x0, D = c.z1 - c.z0; tris = rectTris(tool, c);
+          label = `<b>clique</b> para encaixar (${fmt(W)} × ${fmt(D)} m)`;
+        } else label = 'arraste um retângulo, ou clique dentro de paredes';
+      }
+    }
+  } else if (tool === 'place' && rowStart) {
+    const b = placement(e, S.currentItem, +$('objScale').value / 100, ghostRot);
+    if (b) { cur = b; label = `<b>${rowPositions(rowStart, b).length}</b> objetos em fileira`; }
+  }
+  if (cur) {
+    cursorMark.position.copy(toThree(cur.x, cur.y + 0.05, cur.z)); cursorMark.visible = true;
+    cursorMark.userData.mat.color.set(cur.snapped ? 0x5ad17a : 0xffd34d);
+    if (S.grid) { const g = S.grid; gridHelp.scale.setScalar(g); gridHelp.position.copy(toThree(Math.round(cur.x / g) * g, cur.y + 0.03, Math.round(cur.z / g) * g)); gridHelp.visible = true; }
+    else gridHelp.visible = false;
+  } else { cursorMark.visible = false; gridHelp.visible = false; }
+  showMeasure(e, label);
+  setPreview(tris);
+}
+
+// ---------- seleção / remoção de construções
+function pickStruct(e) {
+  raycaster.ray.copy(rayFromEvent(e));
+  const hits = raycaster.intersectObjects([...structGroup.children, ...markGroup.children], true);
+  for (const h of hits) {
+    let n = h.object; while (n && !n.userData.struct) n = n.parent;
+    if (!n) continue;
+    if (n.userData.struct.list === 'roads') {
+      // malha única de ruas: escolhe a rua cujo eixo passa mais perto do clique
+      const m = fromThree(h.point); let best = null, bd = Infinity;
+      for (const r of S.roads) { const d = GEO.distToPolyline(m.x, m.z, r.Points); if (d < bd) { bd = d; best = r; } }
+      if (!best) continue;
+      return { st: { list: 'roads', item: best }, mesh: n, road: best };
+    }
+    return { st: n.userData.struct, mesh: n };
+  }
+  return null;
+}
+function removeStruct(st) {
+  const l = S[st.list], i = l.indexOf(st.item);
+  if (i >= 0) l.splice(i, 1);
+  if (S.selStruct && S.selStruct.item === st.item) selectStruct(null);
+  rebuildStructures();
+}
+function selectStruct(p) {
+  S.selStruct = p ? p.st : null;
+  if (p && p.road) {
+    S.selected = null;
+    const b = new THREE.Box3();
+    for (let i = 0; i + 1 < p.road.Points.length; i += 2) {
+      const x = p.road.Points[i], z = p.road.Points[i + 1], h = heightAt(x, z) || 0;
+      b.expandByPoint(toThree(x, h + 1, z)); b.expandByPoint(toThree(x, h - 0.5, z));
+    }
+    b.expandByScalar(p.road.Width / 2 + (p.road.Sidewalk || 0));
+    const sz = new THREE.Vector3(), c = new THREE.Vector3(); b.getSize(sz); b.getCenter(c);
+    const dummy = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z)); dummy.position.copy(c); dummy.updateMatrixWorld();
+    selBox.setFromObject(dummy); dummy.geometry.dispose(); selBox.visible = true;
+  }
+  else if (p) { S.selected = null; selBox.setFromObject(p.mesh); selBox.visible = true; }
+  else if (!S.selected) selBox.visible = false;
+}
+function structNear(st, x, z, rad) {
+  const it = st;
+  if (it.Points) { for (let i = 0; i + 1 < it.Points.length; i += 2) if (Math.hypot(it.Points[i] - x, it.Points[i + 1] - z) < rad) return true; return false; }
+  return Math.hypot(it.X - x, it.Z - z) < rad;
+}
+function eraseStructs(x, z, rad) {
+  let changed = false;
+  for (const l of LISTS) { const before = S[l].length; S[l] = S[l].filter(it => !structNear(it, x, z, rad)); if (S[l].length !== before) changed = true; }
+  if (changed) structSoon();
+}
+
+// ---------- painel Construção
+function buildPaletteUI() {
+  const el = $('buildPalette'); el.innerHTML = '';
+  const key = S.tool;
+  if (!(key in buildColor)) return;
+  (key === 'mureta' ? [9, 8, 10, 11] : [0, 5, 11, 1, 4, 9, 2, 8, 10, 12, 13, 14]).filter(i => S.palette[i]).forEach(i => {
+    const b = document.createElement('button');
+    b.className = 'sw' + (buildColor[key] === i ? ' on' : '');
+    b.innerHTML = `<i style="background:${S.palette[i]}"></i>${GROUND_NAMES[i] || 'Cor ' + i}`;
+    b.onclick = () => { buildColor[key] = i; buildPaletteUI(); };
+    el.appendChild(b);
+  });
+}
+const BUILD_HINTS = {
+  road: 'Clique os pontos da rua: o anel amarelo mostra onde, e a rua aparece transparente antes de confirmar. Perto de outra rua o anel fica <b>verde</b> (vira cruzamento ou emenda). <b>Shift</b> trava o ângulo. <b>Duplo clique</b> ou <b>Enter</b> termina.',
+  mureta: 'Clique os pontos da mureta (o anel amarelo mostra onde; fica <b>verde</b> quando gruda numa ponta). <b>Shift</b> trava o ângulo em 15°. Com altura 1 m e espessura 0,25 m ela vira a <b>cerca do próprio jogo</b>: dá para pular com espaço e todos veem.',
+  wall: 'Clique os cantos da parede. Sem "acompanhar o terreno", a base fica reta na altura mais alta do chão (bom para casas). Deixe um vão e coloque uma porta do catálogo.',
+  slab: '<b>Clique dentro das paredes</b> de uma casa: o teto encaixa sozinho em cima delas. Ou arraste um retângulo (os cantos grudam nas quinas das paredes).',
+  roof: '<b>Clique dentro das paredes</b>: o telhado encaixa sozinho. Ou arraste um retângulo. A cumeeira fica no lado comprido.',
+  spawn: 'Clique onde os jogadores nascem (vale para todos). Pode pôr vários: o jogo reveza entre eles. <b>R</b> gira o próximo.',
+  lake: 'Contorne o buraco clicando na borda. A água fica um pouco abaixo do ponto mais baixo da borda. Só quem tem o mod vê a água do lago.',
+};
+['roadWidth', 'roadSide', 'wallHeight', 'wallThick', 'slabThick'].forEach(id => {
+  const el = $(id), out = $(id + 'V'), fmt = () => out.textContent = el.value + ' m';
+  el.addEventListener('input', fmt); fmt();
+});
+const wallDefaults = { mureta: { h: 1, t: 0.25, follow: true }, wall: { h: 3, t: 0.25, follow: false } };
+
+// ============================================================ câmera livre
+const cam = { pos: new THREE.Vector3(0, 180, 320), yaw: 0, pitch: -0.5 };
+const keys = {};
+let rightDrag = false, lastMX = 0, lastMY = 0;
+const lookDir = new THREE.Vector3();
+function updateCamera() {
+  camera.position.copy(cam.pos);
+  lookDir.set(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), -Math.cos(cam.yaw) * Math.cos(cam.pitch));
+  camera.lookAt(cam.pos.x + lookDir.x, cam.pos.y + lookDir.y, cam.pos.z + lookDir.z);
+}
+
+// ============================================================ modo Jogar (primeira pessoa)
+const play = { on: false, vy: 0, grounded: false };
+function startPlay() {
+  let p = fromThree(cam.pos);
+  if (heightAt(p.x, p.z) === null) p = { x: S.size / 2, z: S.size / 2 };
+  const h = heightAt(p.x, p.z);
+  cam.pos.copy(toThree(p.x, Math.max(h, S.sea) + 1.7, p.z));
+  cam.pitch = 0;
+  play.on = true; play.vy = 0;
+  brush.visible = false; if (ghost) ghost.visible = false; selBox.visible = false;
+  $('crosshair').style.display = 'block';
+  showOverlay('Modo Jogar: WASD andar · Shift correr · Espaço pular · mouse olhar · Esc volta ao editor');
+  const req = renderer.domElement.requestPointerLock && renderer.domElement.requestPointerLock();
+  if (req && req.catch) req.catch(() => {});
+}
+function stopPlay() {
+  play.on = false;
+  $('crosshair').style.display = 'none';
+  showOverlay(null);
+  cam.pos.y += 30; cam.pitch = -0.6;
+  if (document.pointerLockElement) document.exitPointerLock();
+  select(S.selected);
+}
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && play.on) stopPlay(); });
+document.addEventListener('mousemove', e => {
+  if (!play.on || document.pointerLockElement !== renderer.domElement) return;
+  cam.yaw += e.movementX * 0.0022;
+  cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch - e.movementY * 0.0022));
+});
+
+const playRay = new THREE.Raycaster();
+const fwdV = new THREE.Vector3(), rightV = new THREE.Vector3(), moveV = new THREE.Vector3();
+function tickPlay(dt) {
+  const speed = keys.shift ? 9 : 4.5;
+  fwdV.set(Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); rightV.set(Math.cos(cam.yaw), 0, Math.sin(cam.yaw));
+  moveV.set(0, 0, 0);
+  if (keys.w) moveV.add(fwdV); if (keys.s) moveV.sub(fwdV); if (keys.d) moveV.add(rightV); if (keys.a) moveV.sub(rightV);
+  if (moveV.lengthSq() > 0) moveV.normalize().multiplyScalar(speed * dt);
+  cam.pos.add(moveV);
+  play.vy -= 22 * dt;
+  if (keys[' '] && play.grounded) { play.vy = 7; play.grounded = false; }
+  cam.pos.y += play.vy * dt;
+  const p = fromThree(cam.pos);
+  let ground = heightAt(Math.min(Math.max(p.x, 0), S.size), Math.min(Math.max(p.z, 0), S.size));
+  ground = Math.max(ground === null ? S.sea : ground, S.sea - 1.2);      // na água, boia
+  // pisar em lajes, telhados, calçadas e muros (sobe degraus de até 0,6 m)
+  playRay.set(new THREE.Vector3(cam.pos.x, cam.pos.y - 1.7 + 0.6, cam.pos.z), new THREE.Vector3(0, -1, 0));
+  const sh = playRay.intersectObjects(structGroup.children, false)[0];
+  if (sh) ground = Math.max(ground, sh.point.y);
+  if (cam.pos.y < ground + 1.7) { cam.pos.y = ground + 1.7; play.vy = 0; play.grounded = true; }
+}
+
+// ============================================================ entrada
+const canvas = renderer.domElement;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+let leftDown = false, dragObj = null, lastHit = null, scatterTimer = 0;
+
+canvas.addEventListener('mousedown', e => {
+  if (play.on) return;
+  if (e.button === 2) { rightDrag = true; lastMX = e.clientX; lastMY = e.clientY; return; }
+  if (e.button !== 0) return;
+  const hit = terrainHit(rayFromEvent(e));
+  if (S.tool === 'select') {
+    const o = pickObject(e);
+    select(o);
+    if (o) { pushUndo(); dragObj = o; return; }
+    selectStruct(pickStruct(e));
+    return;
+  }
+  if (S.tool === 'place') {
+    if (!S.currentItem) { toast('Escolha um modelo no catálogo à direita'); return; }
+    const rot = $('randRot').checked ? Math.random() * 360 : ghostRot, sc = currentScale();
+    const p = placement(e, S.currentItem, sc, rot);
+    if (!p) return;
+    if (e.shiftKey) { rowStart = { x: p.x, y: p.y, z: p.z }; return; }   // fileira: solta o mouse no fim da fila
+    pushUndo();
+    addObject(S.currentItem.type, S.currentItem.id, p.x, p.z, rot, sc, p.y);
+    return;
+  }
+  if (S.tool === 'spawn') {
+    const p = surfaceHit(e); if (!p) return;
+    const q = snapGrid(p);
+    pushUndo();
+    S.spawns.push({ X: r2(q.x), Y: r2(p.y), Z: r2(q.z), RotY: ghostRot });
+    rebuildStructures(); toast('Nascimento ' + S.spawns.length + ' colocado');
+    return;
+  }
+  if (LINE_TOOLS.includes(S.tool)) { const p = surfaceHit(e); if (p) addDraftPoint(p, e); return; }
+  if (S.tool === 'slab' || S.tool === 'roof') {
+    const hp = surfaceHit(e) || hit; if (!hp) return;
+    rectPlaneY = supportY(hp.x - 1.5, hp.z - 1.5, hp.x + 1.5, hp.z + 1.5);
+    rectDown = { cx: e.clientX, cy: e.clientY, hit: hp };
+    rectStart = snapWallPoint(planePoint(e, rectPlaneY) || hp); showRect(rectStart, rectStart);
+    return;
+  }
+  if (!hit) return;
+  if (S.tool === 'scatter' && !S.currentItem) { toast('Escolha um modelo (ex.: uma árvore) no catálogo'); return; }
+  pushUndo();
+  leftDown = true; lastHit = hit;
+  flattenTarget = S.tool === 'flatten' ? heightAt(hit.x, hit.z) : null;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 2) rightDrag = false;
+  if (e.button === 0) {
+    if (leftDown && ['raise', 'lower', 'smooth', 'flatten'].includes(S.tool)) structSoon();   // ruas/muretas acompanham o terreno
+    leftDown = false; dragObj = null;
+    if (rectStart) {
+      const a = rectStart, d = rectDown; rectStart = null; rectDown = null;
+      if (d && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 6) fitToWalls(d.hit);   // clique: encaixa nas paredes
+      else { const b = planePoint(e, rectPlaneY); if (b) finishRect(a, snapWallPoint(b)); else rectHelper.visible = false; }
+    }
+    if (rowStart) { const a = rowStart; rowStart = null; draftLine.visible = draftDots.visible = false; finishRow(a, e); }
+  }
+});
+canvas.addEventListener('dblclick', e => { if (LINE_TOOLS.includes(S.tool) && S.draft) finishDraft(); });
+canvas.addEventListener('mousemove', e => {
+  if (play.on) return;
+  if (rightDrag) {
+    cam.yaw += (e.clientX - lastMX) * 0.005;
+    cam.pitch = Math.max(-1.5, Math.min(1.2, cam.pitch - (e.clientY - lastMY) * 0.005));
+    lastMX = e.clientX; lastMY = e.clientY;
+  }
+  const hit = terrainHit(rayFromEvent(e));
+  lastHit = hit;
+  if (hit) {
+    $('stCursor').textContent = `${hit.x.toFixed(0)}, ${hit.z.toFixed(0)}`;
+    $('stHeight').textContent = `${hit.y.toFixed(1)} m` + (hit.y < S.sea ? ' (água)' : '');
+  }
+  if (hit && BRUSH_TOOLS.includes(S.tool)) {
+    brush.scale.setScalar(+$('brushRadius').value);
+    brush.position.copy(toThree(hit.x, hit.y + 0.4, hit.z));
+    brush.visible = true;
+  } else brush.visible = false;
+  if (ghost) {
+    const gp = S.currentItem ? placement(e, S.currentItem, +$('objScale').value / 100, ghostRot) : hit;
+    ghost.visible = !!gp;
+    if (gp) { ghost.position.copy(toThree(gp.x, gp.y, gp.z)); ghost.rotation.y = -ghostRot * Math.PI / 180; }
+  }
+  if (dragObj) {
+    const it = S.itemsByKey[itemKey(dragObj.type, dragObj.id)];
+    const gp = placement(e, it, dragObj.scale, dragObj.rot, dragObj);
+    if (gp) { dragObj.x = gp.x; dragObj.z = gp.z; dragObj.y = gp.y; syncNode(dragObj); selBox.setFromObject(dragObj.node); }
+  }
+  buildHover(e);
+  if (rowStart && S.currentItem) {
+    const b = placement(e, S.currentItem, +$('objScale').value / 100, ghostRot);
+    if (b) { const pts = rowPositions(rowStart, b).map(q => toThree(q.x, q.y + 0.4, q.z)); draftLine.geometry.setFromPoints([toThree(rowStart.x, rowStart.y + 0.4, rowStart.z), toThree(b.x, b.y + 0.4, b.z)]); draftDots.geometry.setFromPoints(pts); draftLine.visible = draftDots.visible = true; }
+  }
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (play.on) return;
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  cam.pos.addScaledVector(dir, (e.deltaY < 0 ? 1 : -1) * Math.max(4, cam.pos.y * 0.12));
+}, { passive: false });
+
+window.addEventListener('keydown', e => {
+  const tag = e.target.tagName;
+  if (tag === 'INPUT' && (e.target.type === 'text' || e.target.type === 'search')) return;
+  if (tag === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  keys[k === 'shift' ? 'shift' : k] = true;
+  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
+  if (play.on) { if (k === ' ') e.preventDefault(); return; }
+  if (k === 'enter' && S.draft) { finishDraft(); return; }
+  if (k === 'escape') { if (S.draft) cancelDraft(); if (rectStart) { rectStart = null; rectHelper.visible = false; } return; }
+  if (k === 'backspace' && S.draft) { e.preventDefault(); S.draft.pts.pop(); if (!S.draft.pts.length) cancelDraft(); else updateDraftLine(null); return; }
+  if (k === 'g' && !e.ctrlKey) { setGrid(S.grid ? 0 : 1); return; }
+  const t = TOOLS.find(t => t.key === e.key); if (t && !e.ctrlKey) setTool(t.id);
+  if (k === 'r') {
+    if (S.tool === 'place' || S.tool === 'spawn') { ghostRot = (ghostRot + (e.shiftKey ? 15 : 90)) % 360; $('randRot').checked = false; if (S.tool === 'spawn') toast('Próximo nascimento virado para ' + ghostRot + '°'); }
+    else if (S.selStruct && (S.selStruct.list === 'slabs' || S.selStruct.list === 'roofs' || S.selStruct.list === 'spawns')) {
+      pushUndo(); const it = S.selStruct.item; it.RotY = ((it.RotY || 0) + (S.selStruct.list === 'spawns' ? 45 : 90)) % 360; rebuildStructures(); selectStruct(null);
+    }
+    else if (S.selected) { pushUndo(); S.selected.rot = (S.selected.rot + (e.shiftKey ? -45 : 45) + 360) % 360; syncNode(S.selected); selBox.setFromObject(S.selected.node); }
+  }
+  if ((k === 'delete' || k === 'backspace') && S.selected) { pushUndo(); removeObject(S.selected); }
+  else if ((k === 'delete' || k === 'backspace') && S.selStruct) { pushUndo(); removeStruct(S.selStruct); }
+});
+window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k === 'shift' ? 'shift' : k] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+// ============================================================ laço principal
+let lastT = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (play.on) tickPlay(dt);
+  else {
+    const sp = (keys.shift ? 3 : 1) * Math.max(30, cam.pos.y * 0.9) * dt;
+    fwdV.set(Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); rightV.set(Math.cos(cam.yaw), 0, Math.sin(cam.yaw));
+    if (keys.w) cam.pos.addScaledVector(fwdV, sp); if (keys.s) cam.pos.addScaledVector(fwdV, -sp);
+    if (keys.d) cam.pos.addScaledVector(rightV, sp); if (keys.a) cam.pos.addScaledVector(rightV, -sp);
+    if (keys.e) cam.pos.y += sp; if (keys.q) cam.pos.y -= sp;
+    const p = fromThree(cam.pos), g = heightAt(p.x, p.z);
+    cam.pos.y = Math.max(cam.pos.y, (g === null ? S.sea : Math.max(g, S.sea)) + 2);
+
+    if (leftDown && lastHit) {
+      if (['raise', 'lower', 'smooth', 'flatten', 'paint'].includes(S.tool)) applyBrush(lastHit, dt);
+      else if (S.tool === 'erase') {
+        const rad = +$('brushRadius').value;
+        S.objects.filter(o => Math.hypot(o.x - lastHit.x, o.z - lastHit.z) < rad).forEach(removeObject);
+        eraseStructs(lastHit.x, lastHit.z, rad);
+      } else if (S.tool === 'scatter' && S.currentItem) {
+        scatterTimer -= dt;
+        if (scatterTimer <= 0) {
+          scatterTimer = 0.12;
+          const rad = +$('brushRadius').value, dens = +$('density').value, n = Math.max(1, Math.round(dens / 4));
+          const minDist = Math.max(2, rad / Math.sqrt(dens * 3));
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * rad;
+            const x = lastHit.x + Math.cos(a) * d, z = lastHit.z + Math.sin(a) * d;
+            const h = heightAt(x, z);
+            if (h === null || h < S.sea + 0.3) continue;   // nada de árvore na água
+            if (S.objects.some(o => Math.hypot(o.x - x, o.z - z) < minDist)) continue;
+            addObject(S.currentItem.type, S.currentItem.id, x, z, Math.random() * 360, currentScale());
+          }
+        }
+      }
+    }
+  }
+  updateCamera();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+function resizeView() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+new ResizeObserver(resizeView).observe(view);
+
+// ============================================================ desfazer
+const deep = v => JSON.parse(JSON.stringify(v));
+function snapshot() {
+  return { size: S.size, res: S.res, heights: Float32Array.from(S.heights), ground: Uint8Array.from(S.ground),
+           objects: S.objects.map(o => ({ type: o.type, id: o.id, x: o.x, y: o.y, z: o.z, rot: o.rot, scale: o.scale })),
+           sea: S.sea, build: deep({ roads: S.roads, walls: S.walls, slabs: S.slabs, roofs: S.roofs, spawns: S.spawns, lakes: S.lakes }) };
+}
+function pushUndo() { S.undo.push(snapshot()); if (S.undo.length > 40) S.undo.shift(); }
+function restore(st) {
+  const resized = st.size !== S.size || st.res !== S.res;
+  S.size = st.size; S.res = st.res; S.heights = st.heights; S.ground = st.ground;
+  S.objects = st.objects.map(o => Object.assign({ node: null }, o));
+  if (st.build) { LISTS.forEach(l => S[l] = st.build[l] || []); setSea(st.sea || 0, true); }
+  $('mapSize').value = S.size; $('mapRes').value = S.res;
+  if (resized || !terrain) buildTerrain(); else updateTerrain();
+  select(null); selectStruct(null); cancelDraft(); rebuildAllObjects(); rebuildStructures();
+}
+function undo() { if (!S.undo.length) { toast('Nada para desfazer'); return; } restore(S.undo.pop()); toast('Desfeito'); }
+
+// ============================================================ tamanho / resolução
+function resample(oldH, oldG, oldRes, newRes) {
+  const H = new Float32Array(newRes * newRes), G = new Uint8Array((newRes - 1) * (newRes - 1));
+  for (let r = 0; r < newRes; r++) for (let c = 0; c < newRes; c++) {
+    const fc = c / (newRes - 1) * (oldRes - 1), fr = r / (newRes - 1) * (oldRes - 1);
+    const c0 = Math.min(Math.floor(fc), oldRes - 2), r0 = Math.min(Math.floor(fr), oldRes - 2), tx = fc - c0, ty = fr - r0;
+    const g = (cc, rr) => oldH[rr * oldRes + cc];
+    H[r * newRes + c] = (g(c0, r0) * (1 - tx) + g(c0 + 1, r0) * tx) * (1 - ty) + (g(c0, r0 + 1) * (1 - tx) + g(c0 + 1, r0 + 1) * tx) * ty;
+  }
+  for (let r = 0; r < newRes - 1; r++) for (let c = 0; c < newRes - 1; c++) {
+    const oc = Math.min(oldRes - 2, Math.floor((c + .5) / (newRes - 1) * (oldRes - 1)));
+    const or = Math.min(oldRes - 2, Math.floor((r + .5) / (newRes - 1) * (oldRes - 1)));
+    G[r * (newRes - 1) + c] = oldG[or * (oldRes - 1) + oc];
+  }
+  return { H, G };
+}
+function resize() {
+  const ns = +$('mapSize').value, nr = +$('mapRes').value;
+  if (ns === S.size && nr === S.res) return;
+  pushUndo();
+  const k = ns / S.size;
+  if (nr !== S.res) { const o = resample(S.heights, S.ground, S.res, nr); S.heights = o.H; S.ground = o.G; S.res = nr; }
+  S.size = ns;
+  S.objects.forEach(o => { o.x *= k; o.z *= k; });
+  for (const l of LISTS) for (const it of S[l]) {
+    if (it.Points) it.Points = it.Points.map(v => r2(v * k));
+    if (it.X !== undefined) { it.X = r2(it.X * k); it.Z = r2(it.Z * k); }
+  }
+  buildTerrain();
+  S.objects.forEach(o => { const y = heightAt(o.x, o.z); if (y !== null) o.y = y; });
+  rebuildAllObjects(); rebuildStructures();
+  toast(`Mapa: ${S.size} m, detalhe ${S.res}²`);
+}
+
+// ============================================================ salvar / abrir
+const r2 = v => Math.round(v * 100) / 100;
+function buildMapData() {
+  return {
+    Version: 2, Name: $('mapName').value || 'Meu Mapa', Author: $('mapAuthor').value || '',
+    Created: new Date().toISOString(), WorldSize: S.size, HeightRes: S.res,
+    Heights: Array.from(S.heights, r2), Ground: Array.from(S.ground),
+    Objects: S.objects.map(o => ({ Type: o.type, Id: o.id, X: r2(o.x), Y: r2(o.y), Z: r2(o.z), RotY: r2(o.rot), Scale: r2(o.scale) })),
+    SeaLevel: S.sea, Spawns: deep(S.spawns), Roads: deep(S.roads), Walls: deep(S.walls),
+    Slabs: deep(S.slabs), Roofs: deep(S.roofs), Lakes: deep(S.lakes),
+  };
+}
+async function saveMap() {
+  const data = buildMapData();
+  if (window.zb2) {
+    try {
+      const r = await zb2.saveMap((data.Name || 'mapa').replace(/[\\/:*?"<>|]/g, '_') + '.json', JSON.stringify(data));
+      if (r && r.path) toast('Salvo em ' + r.path + (r.inGame ? ' — já está na pasta do jogo' : ''));
+    } catch (err) { toast('Erro ao salvar: ' + err.message); }
+    return;
+  }
+  const filename = (data.Name || 'mapa').replace(/[\\/:*?"<>|]/g, '_') + '.json';
+  const json = JSON.stringify(data);
+  // versão online: o arquivo é oferecido pelo próprio claude.ai (o navegador do site não baixa sozinho)
+  if (webDownloads) {
+    try {
+      await webDownloads.save({ filename, data: json });
+      toast('Mapa baixado (' + filename + '). Copie para BepInEx\\config\\ZB2MenuUI\\Maps do jogo.');
+    } catch (err) {
+      if (err && err.code === 'declined') toast('Download cancelado.');
+      else if (err && err.code === 'rate_limited') toast('Já tem um download aberto. Confirme ou feche e tente de novo.');
+      else { toast('Não deu para baixar aqui: copiando o mapa para a área de transferência.'); copyMapJson(json); }
+    }
+    return;
+  }
+  if (window.claude) { copyMapJson(json); return; }
+  const blob = new Blob([json], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('Salvo. Copie o arquivo para BepInEx\\config\\ZB2MenuUI\\Maps');
+}
+// download pelo claude.ai (versão online). null = não disponível aqui.
+let webDownloads = null;
+try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { webDownloads = d; }).catch(() => {}); } catch (e) {}
+function copyMapJson(json) {
+  const done = () => toast('Mapa copiado. Cole num arquivo .json em BepInEx\\config\\ZB2MenuUI\\Maps');
+  try {
+    navigator.clipboard.writeText(json).then(done, () => showJsonBox(json));
+  } catch (e) { showJsonBox(json); }
+}
+function showJsonBox(json) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:10% 10%;z-index:99;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px';
+  const t = document.createElement('textarea');
+  t.value = json; t.readOnly = true;
+  t.style.cssText = 'flex:1;background:var(--bg);color:var(--fg);font:11px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px';
+  const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Fechar';
+  b.onclick = () => box.remove();
+  const p = document.createElement('div'); p.textContent = 'Selecione tudo (Ctrl+A), copie e salve como .json na pasta Maps do mod.';
+  box.append(p, t, b); document.body.appendChild(box); t.focus(); t.select();
+}
+async function openMap() {
+  if (window.zb2) {
+    try {
+      const r = await zb2.openMap();
+      if (r) { loadMapData(JSON.parse(r.text)); toast('Mapa carregado: ' + r.name); }
+    } catch (err) { console.error(err); toast('Arquivo inválido: ' + err.message); }
+    return;
+  }
+  $('fileMap').value = ''; $('fileMap').click();
+}
+$('fileMap').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { loadMapData(JSON.parse(await f.text())); toast('Mapa carregado: ' + f.name); }
+  catch (err) { console.error(err); toast('Arquivo inválido: ' + err.message); }
+};
+function loadMapData(d) {
+  pushUndo();
+  $('mapName').value = d.Name || 'Meu Mapa'; $('mapAuthor').value = d.Author || '';
+  if (d.Version === 2) {
+    S.size = d.WorldSize; S.res = d.HeightRes;
+    S.heights = Float32Array.from(d.Heights);
+    S.ground = Uint8Array.from(d.Ground || new Array((S.res - 1) ** 2).fill(15));
+    S.objects = (d.Objects || []).map(o => ({ type: o.Type, id: o.Id, x: o.X, y: o.Y, z: o.Z, rot: o.RotY || 0, scale: o.Scale || 1, node: null }));
+    S.roads = d.Roads || []; S.walls = d.Walls || []; S.slabs = d.Slabs || []; S.roofs = d.Roofs || []; S.spawns = d.Spawns || []; S.lakes = d.Lakes || [];
+    setSea(d.SeaLevel || 0, true);
+    $('mapSize').value = S.size; $('mapRes').value = S.res;
+    buildTerrain();
+  } else {
+    // Mapa antigo (v1, ~80 m): estica para 512 m mantendo as proporções e vira ilha
+    const W = d.GridW || 20, Hh = d.GridH || 20, E = d.NodeSize || 4, oldSize = W * E;
+    S.size = 512; S.res = 129;
+    const k = S.size / oldSize;
+    const tmpH = new Float32Array(W * W), tmpG = new Uint8Array((W - 1) * (W - 1)).fill(15);
+    for (let r = 0; r < W; r++) for (let c = 0; c < W; c++) {
+      // linha do editor antigo crescia para +Z do Three.js = −Z do Unity: espelhar
+      tmpH[r * W + c] = ((d.Heights || [])[Math.min(W - 1 - r, Hh - 1) * W + c] || 0) * k * 0.6;
+    }
+    if (d.Ground) for (let r = 0; r < W - 1; r++) for (let c = 0; c < W - 1; c++) tmpG[r * (W - 1) + c] = d.Ground[(W - 1 - r) * W + c] || 15;
+    const o = resample(tmpH, tmpG, W, S.res);
+    S.heights = o.H; S.ground = o.G;
+    const R = S.res, st = S.size / (R - 1), c0 = S.size / 2;
+    for (let r = 0; r < R; r++) for (let c = 0; c < R; c++) {
+      const dd = Math.max(Math.abs(c * st - c0), Math.abs(r * st - c0)) / c0;
+      if (dd > 0.88) S.heights[r * R + c] = Math.min(S.heights[r * R + c] + 3, 3 - (dd - 0.88) / 0.12 * 12);
+      else S.heights[r * R + c] += 3;
+    }
+    S.objects = (d.Vegetation || []).map(v => ({ type: 'vegetation', id: v.VegType || 0, x: (v.PosX + oldSize / 2) * k, y: 0, z: (oldSize / 2 - v.PosZ) * k, rot: v.Rotation || 0, scale: v.Scale || 1, node: null }));
+    $('mapSize').value = S.size; $('mapRes').value = S.res;
+    buildTerrain();
+    S.objects.forEach(o => { const y = heightAt(o.x, o.z); if (y !== null) o.y = y; });
+  }
+  if (d.Version !== 2) { LISTS.forEach(l => S[l] = []); setSea(0, true); }
+  select(null); selectStruct(null); rebuildAllObjects(); rebuildStructures();
+}
+function shiftAll(dy) {
+  pushUndo();
+  for (let i = 0; i < S.heights.length; i++) S.heights[i] += dy;
+  S.objects.forEach(o => { o.y += dy; syncNode(o); });
+  S.walls.forEach(w => { if (w.Base !== null && w.Base !== undefined) w.Base = r2(w.Base + dy); });
+  S.slabs.forEach(t => t.Y = r2(t.Y + dy)); S.roofs.forEach(t => t.Y = r2(t.Y + dy));
+  S.spawns.forEach(t => t.Y = r2(t.Y + dy)); S.lakes.forEach(t => t.Level = r2(t.Level + dy));
+  updateTerrain(); rebuildStructures();
+  if (S.selected) selBox.setFromObject(S.selected.node);
+  toast(`Mapa ${dy > 0 ? 'subiu' : 'desceu'} ${Math.abs(dy)} m`);
+}
+function setSea(v, silent) {
+  if (!silent) pushUndo();
+  S.sea = isFinite(v) ? v : 0;
+  water.position.y = S.sea;
+  $('seaLevel').value = S.sea;
+  if (!silent) { toast(`Mar na altura ${S.sea} m. Buracos acima disso ficam secos no jogo.`); }
+}
+function setGrid(v) {
+  S.grid = v; $('gridSize').value = String(v); $('stGrid').textContent = v ? v + ' m' : 'off';
+  toast(v ? 'Grade de ' + v + ' m ligada' : 'Grade desligada');
+}
+function newMap() {
+  pushUndo();
+  S.size = +$('mapSize').value; S.res = +$('mapRes').value; S.objects = [];
+  LISTS.forEach(l => S[l] = []); cancelDraft();
+  defaultIsland(); buildTerrain(); select(null); selectStruct(null); rebuildAllObjects(); rebuildStructures();
+  toast('Novo mapa');
+}
+
+// ============================================================ assets do jogo (pasta AssetPack)
+const IDB = {
+  open: () => new Promise((res, rej) => { const r = indexedDB.open('zb2-editor', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  async get(k) { try { const db = await IDB.open(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } },
+  async set(k, v) { try { const db = await IDB.open(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} },
+};
+
+// Aplicativo: lê a pasta AssetPack direto do disco
+async function loadDesktopAssets(choose) {
+  showOverlay('Carregando modelos do jogo...');
+  try {
+    const r = await zb2.assetPack(!!choose);
+    if (!r) { showOverlay(''); if (choose) toast('Nenhuma pasta escolhida'); return false; }
+    const files = {};
+    r.files.forEach(p => files[p] = { name: p, text: () => zb2.readText(p), arrayBuffer: () => zb2.readBinary(p) });
+    await useFiles(files);
+    showOverlay('');
+    return true;
+  } catch (e) { showOverlay(''); toast('Erro ao ler os assets: ' + e.message); return false; }
+}
+async function pickAssets() {
+  if (window.zb2) { await loadDesktopAssets(S.items.length > 0 ? false : true); return; }
+  // Chrome/Edge/Opera: lembra a pasta para a próxima vez
+  // dentro do claude.ai a página roda num quadro protegido: o seletor de pasta moderno não funciona lá
+  let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (window.showDirectoryPicker && !framed) {
+    try {
+      const saved = await IDB.get('assetDir');
+      if (saved && (await saved.requestPermission({ mode: 'read' })) === 'granted') { await loadFromHandle(saved); return; }
+      const dir = await window.showDirectoryPicker({ id: 'zb2assets', mode: 'read' });
+      await IDB.set('assetDir', dir);
+      await loadFromHandle(dir);
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.warn(e);
+      toast('O navegador bloqueou essa pasta. Abrindo o seletor alternativo...');
+    }
+  }
+  pickAssetsLegacy();
+}
+function pickAssetsLegacy() {
+  if (window.zb2) { loadDesktopAssets(true); return; }
+  $('fileAssets').value = ''; $('fileAssets').click();
+}
+async function loadFromHandle(dir) {
+  const files = {};
+  async function walk(h, prefix) {
+    for await (const [name, entry] of h.entries()) {
+      if (entry.kind === 'directory') await walk(entry, prefix + name + '/');
+      else files[prefix + name] = entry;
+    }
+  }
+  await walk(dir, '');
+  await useFiles(files);
+}
+$('fileAssets').onchange = async e => {
+  const files = {};
+  for (const f of e.target.files) {
+    const p = f.webkitRelativePath || f.name;
+    files[p.substring(p.indexOf('/') + 1)] = f;     // tira o nome da pasta escolhida
+  }
+  await useFiles(files);
+};
+async function useFiles(files) {
+  const mf = files['manifest.json'];
+  if (!mf) { toast('Essa pasta não tem manifest.json. Escolha a pasta AssetPack exportada pelo mod.'); return; }
+  const man = JSON.parse(await (mf.text ? mf.text() : (await mf.getFile()).text()));
+  S.files = files; S.manifest = man;
+  S.items = (man.items || []).filter(i => files[i.file]);
+  S.itemsByKey = {}; S.items.forEach(i => S.itemsByKey[itemKey(i.type, i.id)] = i);
+  Object.keys(modelCache).forEach(k => delete modelCache[k]);
+  Object.keys(houseFurniCache).forEach(k => delete houseFurniCache[k]);
+  Object.keys(thumbCache).forEach(k => delete thumbCache[k]);
+  if (Array.isArray(man.palette)) man.palette.forEach((c, i) => { if (c) S.palette[i] = c; });
+  Object.keys(colorCache).forEach(k => delete colorCache[k]);
+  buildPalette(); updateTerrain();
+  $('packInfo').textContent = `${S.items.length} modelos do jogo`;
+  $('btnAssets').textContent = 'Recarregar assets';
+  buildTabs(); renderCatalog(); rebuildAllObjects(); updateGhost();
+  toast(`${S.items.length} modelos carregados`);
+}
+
+// ---------- catálogo
+function buildTabs() {
+  const groups = {};
+  S.items.forEach(i => { const g = i.type === 'vegetation' ? 'Árvores' : i.group; groups[g] = (groups[g] || 0) + 1; });
+  const rank = g => g === 'Árvores' ? 0 : g === 'Casas' ? 1 : 2;
+  const names = ['all', ...Object.keys(groups).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))];
+  const el = $('tabs'); el.innerHTML = '';
+  if (!S.items.length) return;
+  names.forEach(n => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (S.category === n ? ' on' : '');
+    b.textContent = n === 'all' ? `Tudo (${S.items.length})` : `${n} (${groups[n]})`;
+    b.onclick = () => { S.category = n; buildTabs(); renderCatalog(); };
+    el.appendChild(b);
+  });
+}
+$('search').addEventListener('input', () => renderCatalog());
+
+const thumbCache = {};
+let thumbQueue = [], thumbBusy = false;
+const thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+thumbRenderer.setSize(128, 128); thumbRenderer.outputEncoding = THREE.sRGBEncoding;
+const thumbScene = new THREE.Scene();
+thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x667755, 0.9));
+const tl = new THREE.DirectionalLight(0xffffff, 0.8); tl.position.set(-2, 4, 3); thumbScene.add(tl);
+const thumbCam = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+
+async function nextThumb() {
+  if (thumbBusy || !thumbQueue.length) return;
+  thumbBusy = true;
+  const { item, img } = thumbQueue.shift();
+  const k = itemKey(item.type, item.id);
+  try {
+    if (!thumbCache[k] && img.isConnected) {
+      const model = await loadModel(item);
+      if (model) {
+        const m = model.clone(true); thumbScene.add(m);
+        const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+        const r = Math.max(size.x, size.y, size.z) || 1;
+        // a frente dos objetos do jogo fica no −Z do Three.js (Z invertido)
+        thumbCam.position.set(c.x + r * 1.1, c.y + r * 0.7, c.z - r * 1.8); thumbCam.lookAt(c);
+        thumbRenderer.render(thumbScene, thumbCam);
+        thumbCache[k] = thumbRenderer.domElement.toDataURL();
+        thumbScene.remove(m);
+      }
+    }
+    if (thumbCache[k] && img.isConnected) img.src = thumbCache[k];
+  } catch (e) { console.warn(e); }
+  thumbBusy = false;
+  setTimeout(nextThumb, 0);
+}
+
+function renderCatalog() {
+  const el = $('catalog'); el.innerHTML = '';
+  thumbQueue = [];
+  if (!S.items.length) {
+    el.innerHTML = `<div class="empty" style="grid-column:1/-1">
+      <b style="color:var(--fg)">Nenhum modelo do jogo carregado.</b><br><br>
+      1. No jogo, <b>dentro de uma partida</b>, abra o menu do mod → <b>Editor de Mapa</b> → <b>Exportar assets do jogo</b>. A pasta abaixo só existe depois disso.<br>
+      2. Aqui, clique em <b>Carregar assets do jogo</b> e escolha a pasta<br>
+      <code style="font:11px var(--mono);color:var(--accent2);word-break:break-all">Documentos\\ZB2MapEditor\\AssetPack</code><br>
+      (ou <code style="font:11px var(--mono);color:var(--accent2)">Downloads\\ZB2-AssetPack</code>)<br><br>
+      Se o navegador disser que não pode abrir a pasta, use o
+      <button class="btn" style="padding:2px 8px;font-size:11px" onclick="App.pickAssetsLegacy()">seletor alternativo</button><br><br>
+      Enquanto isso dá para esculpir e pintar o terreno, e usar árvores genéricas:</div>`;
+    [0, 1, 2, 3].forEach(i => addCatalogItem(el, { type: 'vegetation', id: i, name: 'Árvore ' + i, group: 'Vegetation' }, true));
+    return;
+  }
+  const q = $('search').value.trim().toLowerCase();
+  const list = S.items.filter(i => {
+    const g = i.type === 'vegetation' ? 'Árvores' : i.group;
+    if (S.category !== 'all' && g !== S.category) return false;
+    return !q || i.name.toLowerCase().includes(q) || String(i.id) === q;
+  });
+  list.forEach(i => addCatalogItem(el, i, false));
+  if (!list.length) el.innerHTML = '<div class="empty" style="grid-column:1/-1">Nada encontrado.</div>';
+}
+const TREE_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="18" y="26" width="4" height="10" fill="#6b4a2e"/><path d="M20 4 L32 28 H8 Z" fill="#3f7a35"/></svg>');
+const BLANK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="10" y="10" width="20" height="20" rx="3" fill="none" stroke="#3a4552" stroke-dasharray="3 3"/></svg>');
+function addCatalogItem(el, item, generic) {
+  const b = document.createElement('button');
+  b.className = 'item' + (S.currentItem && itemKey(S.currentItem.type, S.currentItem.id) === itemKey(item.type, item.id) ? ' on' : '');
+  b.title = `${item.name} (${item.type === 'vegetation' ? 'vegetação' : item.group} #${item.id})`;
+  const img = document.createElement('img'); img.alt = '';
+  img.src = generic ? TREE_SVG : (thumbCache[itemKey(item.type, item.id)] || BLANK_SVG);
+  b.appendChild(img);
+  const sp = document.createElement('span'); sp.textContent = item.name; b.appendChild(sp);
+  b.onclick = () => {
+    S.currentItem = item;
+    document.querySelectorAll('.item').forEach(x => x.classList.remove('on')); b.classList.add('on');
+    if (S.tool !== 'scatter') setTool('place'); else updateGhost();
+  };
+  el.appendChild(b);
+  if (!generic && !thumbCache[itemKey(item.type, item.id)]) { thumbQueue.push({ item, img }); nextThumb(); }
+}
+
+function buildPalette() {
+  const el = $('palette'); el.innerHTML = '';
+  const order = [15, 3, 8, 10, 12, 13, 14, 9, 2, 11, 0, 1];
+  const all = [...order, ...Object.keys(S.palette).map(Number).filter(i => !order.includes(i))].filter(i => S.palette[i]);
+  all.forEach(i => {
+    const b = document.createElement('button');
+    b.className = 'sw' + (S.paletteIdx === i ? ' on' : '');
+    b.innerHTML = `<i style="background:${S.palette[i]}"></i>${GROUND_NAMES[i] || 'Cor ' + i}`;
+    b.onclick = () => { S.paletteIdx = i; buildPalette(); };
+    el.appendChild(b);
+  });
+}
+
+// ============================================================ UI util
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); }
+function showOverlay(msg) { const o = $('overlay'); o.style.display = msg ? 'block' : 'none'; if (msg) o.textContent = msg; }
+
+// ============================================================ início
+window.App = { setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, shiftAll, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
+defaultIsland(); buildTerrain(); buildPalette(); setTool('raise'); renderCatalog(); rebuildStructures();
+if (window.zb2) {
+  document.querySelectorAll('.desk').forEach(e => e.hidden = false);
+  loadDesktopAssets(false).then(ok => { if (!ok) toast('Assets não encontrados em Documentos\\ZB2MapEditor\\AssetPack — exporte pelo mod e clique em Carregar assets'); });
+  zb2.info().then(i => { if (i && i.mapsDir) toast('Mapas serão salvos em ' + i.mapsDir); });
+} else IDB.get('assetDir').then(h => { if (h) $('btnAssets').textContent = 'Reabrir assets do jogo'; });
+resizeView();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</html>
