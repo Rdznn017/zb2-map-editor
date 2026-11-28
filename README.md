@@ -1,13 +1,13 @@
 # ZB2 Map Editor
 
-Editor de mapas para o Zumbi Blocks 2 (mod **ZB2MenuUI**): terreno, pintura do chão, ruas, muretas,
+Editor de mapas para o Zumbi Blocks 2 (mod **ZB2MapLoader**): terreno, pintura do chão, ruas, muretas,
 paredes, lajes, telhados, lagos, nascimento dos jogadores, objetos e casas prontas do jogo.
 
 **Abrir:** https://rdznn017.github.io/zb2-map-editor/
 
 ## Como usar
 
-1. No jogo, dentro de uma partida normal, abra o menu do mod → **Editor de Mapa** → **Exportar assets do jogo**.
+1. No jogo, dentro de uma partida normal, aperte **F8** (janela do ZB2 Map Loader) → **Exportar assets do jogo**.
 2. No site, clique em **Carregar assets do jogo** e escolha a pasta `Documentos\ZB2MapEditor\AssetPack`.
    Os arquivos são lidos só no seu navegador — nada é enviado para a internet.
    Depois da primeira vez eles ficam guardados no próprio navegador e abrem sozinhos

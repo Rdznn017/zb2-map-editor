@@ -1930,7 +1930,7 @@ async function saveMap() {
 let webDownloads = null;
 try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { webDownloads = d; }).catch(() => {}); } catch (e) {}
 function copyMapJson(json) {
-  const done = () => toast('Mapa copiado. Cole num arquivo .json em BepInEx\\config\\ZB2MenuUI\\Maps');
+  const done = () => toast('Mapa copiado. Cole num arquivo .json em BepInEx\\config\\ZB2MapLoader\\Maps');
   try {
     navigator.clipboard.writeText(json).then(done, () => showJsonBox(json));
   } catch (e) { showJsonBox(json); }
@@ -2211,7 +2211,7 @@ function renderCatalog() {
   if (!S.items.length) {
     el.innerHTML = `<div class="empty" style="grid-column:1/-1">
       <b style="color:var(--fg)">Nenhum modelo do jogo carregado.</b><br><br>
-      1. No jogo, <b>dentro de uma partida</b>, abra o menu do mod → <b>Editor de Mapa</b> → <b>Exportar assets do jogo</b>. A pasta abaixo só existe depois disso.<br>
+      1. No jogo, <b>dentro de uma partida</b>, aperte <b>F8</b> (janela do <b>ZB2 Map Loader</b>) → <b>Exportar assets do jogo</b>. A pasta abaixo só existe depois disso.<br>
       2. Aqui, clique em <b>Carregar assets do jogo</b> e escolha a pasta<br>
       <code style="font:11px var(--mono);color:var(--accent2);word-break:break-all">Documentos\\ZB2MapEditor\\AssetPack</code><br>
       (ou <code style="font:11px var(--mono);color:var(--accent2)">Downloads\\ZB2-AssetPack</code>)<br><br>
