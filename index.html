@@ -156,6 +156,20 @@ footer b { color: var(--accent2); font-weight: 400; }
       <div class="hint" id="buildHint" style="margin-top:8px"></div>
     </div>
 
+    <div class="sec" id="groveSec" style="display:none">
+      <h3>Grupo de árvores</h3>
+      <div class="hint" style="margin-bottom:4px">Tipos (clique para ligar/desligar)</div>
+      <div class="palette" id="groveTypes"></div>
+      <div class="row" style="margin-top:8px"><label>Quantidade</label><input type="range" id="groveCount" min="2" max="60" value="12"><span class="val" id="groveCountV">12</span></div>
+      <div class="row"><label>Espaço</label><input type="range" id="groveGap" min="1" max="15" step="0.5" value="3.5"><span class="val" id="groveGapV">3.5 m</span></div>
+      <div class="row"><label>Tamanho</label><input type="range" id="groveSize" min="40" max="250" value="100"><span class="val" id="groveSizeV">1.0×</span></div>
+      <div class="row"><label>Variação</label><input type="range" id="groveVar" min="0" max="60" value="25"><span class="val" id="groveVarV">25%</span></div>
+      <label class="check"><input type="checkbox" id="groveDense" checked> Mais fechado no meio</label>
+      <label class="check"><input type="checkbox" id="groveAvoid" checked> Não pôr em cima de outros objetos</label>
+      <div class="row" style="margin-top:6px"><button class="btn" id="groveShuffle" style="flex:1">Sortear outra arrumação (R)</button></div>
+      <div class="hint" id="groveInfo" style="margin-top:4px"></div>
+    </div>
+
     <div class="sec" id="placeSec" style="display:none">
       <h3>Objeto</h3>
       <div class="row"><label>Escala</label><input type="range" id="objScale" min="25" max="300" value="100"><span class="val" id="objScaleV">1.0×</span></div>
@@ -390,6 +404,7 @@ const TOOLS = [
   { id: 'place',  ic: '✚', name: 'Colocar',    key: '7', hint: 'Escolha um modelo e clique no mapa. <b>R</b> gira 90° (<b>Shift+R</b> 15°). <b>Shift + arrastar</b> faz uma fileira alinhada. Clique em cima de um objeto para empilhar.' },
   { id: 'scatter',ic: '❀', name: 'Espalhar',   key: '8', hint: 'Segure para espalhar o modelo escolhido (ótimo para árvores).' },
   { id: 'erase',  ic: '✖', name: 'Apagar',     key: '9', hint: 'Segure para apagar objetos e construções dentro do pincel.' },
+  { id: 'grove',  ic: '🌲', name: 'Grupo',      key: '0', hint: 'Um clique põe um <b>grupo de árvores</b> de uma vez. O círculo (Raio) é o tamanho do grupo. Os cones mostram onde cada árvore vai ficar. <b>R</b> sorteia outra arrumação.' },
   { id: 'road',   ic: '⛙', name: 'Rua',        key: '',  hint: '' },
   { id: 'mureta', ic: '▭', name: 'Mureta',     key: '',  hint: '' },
   { id: 'wall',   ic: '▯', name: 'Parede',     key: '',  hint: '' },
@@ -398,7 +413,7 @@ const TOOLS = [
   { id: 'spawn',  ic: '⚑', name: 'Nascimento', key: '',  hint: '' },
   { id: 'lake',   ic: '≈', name: 'Lago',       key: '',  hint: '' },
 ];
-const BRUSH_TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint', 'scatter', 'erase'];
+const BRUSH_TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint', 'scatter', 'erase', 'grove'];
 TOOLS.forEach(t => {
   const b = document.createElement('button');
   b.className = 'tool'; b.dataset.tool = t.id;
@@ -417,6 +432,8 @@ function setTool(id) {
   $('paintSec').style.display = id === 'paint' ? '' : 'none';
   $('placeSec').style.display = (id === 'place' || id === 'scatter') ? '' : 'none';
   $('densityRow').style.display = id === 'scatter' ? '' : 'none';
+  $('groveSec').style.display = id === 'grove' ? '' : 'none';
+  if (id === 'grove') renderGroveTypes(); else grovePreview.visible = false;
   const isBuild = BUILD_TOOLS.includes(id);
   $('buildSec').style.display = isBuild ? '' : 'none';
   $('brushSec').style.display = isBuild ? 'none' : '';
@@ -1017,6 +1034,110 @@ function pickObject(e) {
   for (const h of hits) { let n = h.object; while (n && !n.userData.obj) n = n.parent; if (n) return n.userData.obj; }
   return null;
 }
+
+// ============================================================ grupo de árvores
+// Um clique põe várias árvores de uma vez (tipos misturados). A arrumação vem de uma semente:
+// a prévia (cones) e o que é colocado são exatamente iguais. R sorteia outra.
+let groveSeed = (Math.random() * 1e9) | 0;
+const groveSel = new Set();          // ids escolhidos (vazio = todos)
+const grovePreview = new THREE.Group();
+scene.add(grovePreview);
+const groveConeGeo = new THREE.ConeGeometry(1.1, 3.6, 7).translate(0, 1.8, 0);
+const groveMats = [0x4fa85c, 0x3f8f72, 0x7fb24a, 0x5d9a3c, 0x2f7d55, 0x95b85a].map(c => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.6, depthWrite: false }));
+
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function vegTypes() {
+  const v = S.items.filter(i => i.type === 'vegetation');
+  return v.length ? v : [0, 1, 2, 3].map(i => ({ type: 'vegetation', id: i, name: 'Árvore ' + i }));
+}
+function groveTypes() {
+  const all = vegTypes();
+  const on = all.filter(i => groveSel.has(i.id));
+  return on.length ? on : all;
+}
+function renderGroveTypes() {
+  const el = $('groveTypes'); el.innerHTML = '';
+  const all = vegTypes();
+  all.forEach((it, k) => {
+    const b = document.createElement('button');
+    const on = !groveSel.size || groveSel.has(it.id);
+    b.className = 'sw' + (on ? ' on' : '');
+    b.innerHTML = `<i style="background:#${groveMats[k % groveMats.length].color.getHexString()}"></i>${it.name || 'Árvore ' + it.id}`;
+    b.onclick = () => {
+      if (!groveSel.size) all.forEach(i => groveSel.add(i.id));   // estava "todos": passa a escolher um a um
+      if (groveSel.has(it.id)) groveSel.delete(it.id); else groveSel.add(it.id);
+      if (!groveSel.size || groveSel.size === all.length) groveSel.clear();
+      renderGroveTypes(); groveRefresh();
+    };
+    el.appendChild(b);
+  });
+}
+
+/** Posições relativas ao centro: [{dx, dz, item, rot, scale, color}] */
+function groveLayout() {
+  const R = rng(groveSeed), rad = +$('brushRadius').value, n = +$('groveCount').value, gap = +$('groveGap').value;
+  const size = +$('groveSize').value / 100, vr = +$('groveVar').value / 100, dense = $('groveDense').checked;
+  const types = groveTypes(), all = vegTypes(), out = [];
+  for (let tries = 0; out.length < n && tries < n * 60; tries++) {
+    const a = R() * Math.PI * 2, d = rad * (dense ? Math.pow(R(), 0.8) : Math.sqrt(R()));
+    const dx = Math.cos(a) * d, dz = Math.sin(a) * d;
+    if (out.some(t => Math.hypot(t.dx - dx, t.dz - dz) < gap)) continue;
+    const item = types[Math.floor(R() * types.length)];
+    out.push({ dx, dz, item, rot: R() * 360, scale: size * (1 + (R() * 2 - 1) * vr), color: Math.max(0, all.indexOf(item)) % groveMats.length });
+  }
+  return out;
+}
+
+/** Onde cada árvore do grupo cai neste ponto do mapa (sem água e, se pedido, sem encostar em objetos). */
+function grovePlan(cx, cz) {
+  const avoid = $('groveAvoid').checked, list = [];
+  for (const t of groveLayout()) {
+    const x = cx + t.dx, z = cz + t.dz, h = heightAt(x, z);
+    if (h === null || h < S.sea + 0.3) continue;
+    if (avoid && S.objects.some(o => Math.hypot(o.x - x, o.z - z) < Math.max(1.5, +$('groveGap').value * 0.6))) continue;
+    list.push({ ...t, x, z, y: h });
+  }
+  return list;
+}
+
+let groveAt = null;
+function groveRefresh(hit) {
+  if (hit !== undefined) groveAt = hit;
+  grovePreview.clear();
+  if (S.tool !== 'grove' || !groveAt) { grovePreview.visible = false; return; }
+  const plan = grovePlan(groveAt.x, groveAt.z);
+  plan.forEach(t => {
+    const m = new THREE.Mesh(groveConeGeo, groveMats[t.color]);
+    m.position.copy(toThree(t.x, t.y, t.z));
+    m.scale.setScalar(t.scale);
+    grovePreview.add(m);
+  });
+  grovePreview.visible = true;
+  const want = +$('groveCount').value;
+  $('groveInfo').innerHTML = plan.length < want
+    ? `<b>${plan.length}</b> de ${want} árvores cabem aqui (aumente o Raio ou diminua o Espaço)`
+    : `<b>${plan.length}</b> árvores neste clique`;
+}
+
+function placeGrove(hit) {
+  const plan = grovePlan(hit.x, hit.z);
+  if (!plan.length) { toast('Nenhuma árvore cabe aqui (água ou objetos no caminho)'); return; }
+  pushUndo();
+  plan.forEach(t => addObject(t.item.type, t.item.id, t.x, t.z, t.rot, t.scale, t.y));
+  toast(`Grupo de ${plan.length} árvores colocado (Ctrl+Z desfaz tudo)`);
+  groveSeed = (Math.random() * 1e9) | 0;   // próximo clique: outra arrumação
+  groveRefresh(hit);
+}
+
+['groveCount', 'groveGap', 'groveSize', 'groveVar'].forEach(id => {
+  const el = $(id), out = $(id + 'V');
+  const fmt = () => out.textContent = id === 'groveGap' ? el.value + ' m' : id === 'groveSize' ? (el.value / 100).toFixed(1) + '×' : id === 'groveVar' ? el.value + '%' : el.value;
+  el.addEventListener('input', () => { fmt(); groveRefresh(); }); fmt();
+});
+['groveDense', 'groveAvoid'].forEach(id => $(id).addEventListener('change', () => groveRefresh()));
+$('brushRadius').addEventListener('input', () => { if (S.tool === 'grove') groveRefresh(); });
+$('groveShuffle').onclick = () => { groveSeed = (Math.random() * 1e9) | 0; groveRefresh(); };
 
 function currentScale() {
   let s = +$('objScale').value / 100;
@@ -1689,6 +1810,7 @@ canvas.addEventListener('mousedown', e => {
     rectStart = snapWallPoint(planePoint(e, rectPlaneY) || hp); showRect(rectStart, rectStart);
     return;
   }
+  if (S.tool === 'grove') { if (hit) placeGrove(hit); return; }
   if (!hit) return;
   if (S.tool === 'scatter' && !S.currentItem) { toast('Escolha um modelo (ex.: uma árvore) no catálogo'); return; }
   pushUndo();
@@ -1727,6 +1849,7 @@ canvas.addEventListener('mousemove', e => {
     brush.position.copy(toThree(hit.x, hit.y + 0.4, hit.z));
     brush.visible = true;
   } else brush.visible = false;
+  if (S.tool === 'grove') groveRefresh(hit || null);
   if (ghost) {
     const gp = S.currentItem ? placement(e, S.currentItem, +$('objScale').value / 100, ghostRot) : hit;
     ghost.visible = !!gp;
@@ -1766,7 +1889,8 @@ window.addEventListener('keydown', e => {
   if (k === 'g' && !e.ctrlKey) { setGrid(S.grid ? 0 : 1); return; }
   const t = TOOLS.find(t => t.key === e.key); if (t && !e.ctrlKey) setTool(t.id);
   if (k === 'r') {
-    if (S.tool === 'place' || S.tool === 'spawn') { ghostRot = (ghostRot + (e.shiftKey ? 15 : 90)) % 360; $('randRot').checked = false; if (S.tool === 'spawn') toast('Próximo nascimento virado para ' + ghostRot + '°'); }
+    if (S.tool === 'grove') { groveSeed = (Math.random() * 1e9) | 0; groveRefresh(); }
+    else if (S.tool === 'place' || S.tool === 'spawn') { ghostRot = (ghostRot + (e.shiftKey ? 15 : 90)) % 360; $('randRot').checked = false; if (S.tool === 'spawn') toast('Próximo nascimento virado para ' + ghostRot + '°'); }
     else if (S.selStruct && (S.selStruct.list === 'slabs' || S.selStruct.list === 'roofs' || S.selStruct.list === 'spawns')) {
       pushUndo(); const it = S.selStruct.item; it.RotY = ((it.RotY || 0) + (S.selStruct.list === 'spawns' ? 45 : 90)) % 360; rebuildStructures(); selectStruct(null);
     }
@@ -2147,6 +2271,7 @@ async function useFiles(files, fromCache) {
   $('packInfo').textContent = `${S.items.length} modelos do jogo`;
   $('btnAssets').textContent = 'Recarregar assets';
   buildTabs(); renderCatalog(); rebuildAllObjects(); updateGhost();
+  if (S.tool === 'grove') renderGroveTypes();
   toast(`${S.items.length} modelos carregados`);
   if (!fromCache && !window.zb2)
     cacheAssets(files).then(n => toast(`${S.items.length} modelos carregados e guardados neste navegador (${(n / 1048576).toFixed(1)} MB): da próxima vez abrem sozinhos`))
