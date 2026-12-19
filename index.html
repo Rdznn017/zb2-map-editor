@@ -106,11 +106,15 @@ footer b { color: var(--accent2); font-weight: 400; }
       <div class="row"><label>Nome</label><input type="text" id="mapName" value="Meu Mapa"></div>
       <div class="row"><label>Autor</label><input type="text" id="mapAuthor" value=""></div>
       <div class="row"><label>Tamanho</label>
-        <select id="mapSize" onchange="App.resize()">
-          <option value="256">256 m</option><option value="384">384 m</option>
-          <option value="512" selected>512 m</option><option value="768">768 m</option>
-          <option value="1024">1024 m</option><option value="1536">1536 m</option><option value="2048">2048 m</option>
-        </select></div>
+        <input type="number" id="mapSize" min="64" max="4096" step="16" value="512" onchange="App.resize()" style="flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);color:var(--fg);border-radius:5px;padding:5px 7px;font:12px var(--mono)"><span class="val">m</span></div>
+      <div class="row" style="gap:3px;flex-wrap:wrap">
+        <button class="btn" style="flex:1;min-width:38px;padding:4px 2px;font-size:11px" onclick="App.setSize(256)">256</button>
+        <button class="btn" style="flex:1;min-width:38px;padding:4px 2px;font-size:11px" onclick="App.setSize(512)">512</button>
+        <button class="btn" style="flex:1;min-width:38px;padding:4px 2px;font-size:11px" onclick="App.setSize(768)">768</button>
+        <button class="btn" style="flex:1;min-width:38px;padding:4px 2px;font-size:11px" onclick="App.setSize(1024)">1024</button>
+        <button class="btn" style="flex:1;min-width:38px;padding:4px 2px;font-size:11px" onclick="App.setSize(2048)">2048</button>
+        <button class="btn" style="flex:1;min-width:38px;padding:4px 2px;font-size:11px" onclick="App.setSize(4096)">4096</button>
+      </div>
       <div class="row"><label>Detalhe</label>
         <select id="mapRes" onchange="App.resize()">
           <option value="65">Baixo (65)</option><option value="129" selected>Médio (129)</option><option value="257">Alto (257)</option><option value="513">Muito alto (513)</option>
@@ -1986,8 +1990,12 @@ function resample(oldH, oldG, oldRes, newRes) {
   }
   return { H, G };
 }
+function setSize(n) { $('mapSize').value = n; resize(); }
 function resize() {
-  const ns = +$('mapSize').value, nr = +$('mapRes').value;
+  let ns = Math.round((+$('mapSize').value || S.size) / 16) * 16;   // tamanho livre, arredondado p/ múltiplo de 16
+  ns = Math.max(64, Math.min(4096, ns));
+  $('mapSize').value = ns;
+  const nr = +$('mapRes').value;
   if (ns === S.size && nr === S.res) return;
   pushUndo();
   const k = ns / S.size;
@@ -2391,7 +2399,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 function showOverlay(msg) { const o = $('overlay'); o.style.display = msg ? 'block' : 'none'; if (msg) o.textContent = msg; }
 
 // ============================================================ início
-window.App = { setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, view: () => (viewMode.on ? stopView() : startView()), shiftAll, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
+window.App = { setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, view: () => (viewMode.on ? stopView() : startView()), shiftAll, setSize, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
 defaultIsland(); buildTerrain(); buildPalette(); setTool('raise'); renderCatalog(); rebuildStructures();
 if (window.zb2) {
   document.querySelectorAll('.desk').forEach(e => e.hidden = false);
