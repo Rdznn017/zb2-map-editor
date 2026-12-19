@@ -109,10 +109,11 @@ footer b { color: var(--accent2); font-weight: 400; }
         <select id="mapSize" onchange="App.resize()">
           <option value="256">256 m</option><option value="384">384 m</option>
           <option value="512" selected>512 m</option><option value="768">768 m</option>
+          <option value="1024">1024 m</option><option value="1536">1536 m</option><option value="2048">2048 m</option>
         </select></div>
       <div class="row"><label>Detalhe</label>
         <select id="mapRes" onchange="App.resize()">
-          <option value="65">Baixo (65)</option><option value="129" selected>Médio (129)</option><option value="257">Alto (257)</option>
+          <option value="65">Baixo (65)</option><option value="129" selected>Médio (129)</option><option value="257">Alto (257)</option><option value="513">Muito alto (513)</option>
         </select></div>
       <div class="row"><label>Terreno</label>
         <button class="btn" style="flex:1;padding:6px 4px" onclick="App.shiftAll(2)" title="Sobe o mapa inteiro 2 m">▲ +2 m</button>
@@ -343,6 +344,10 @@ function buildTerrain() {
   terrain = new THREE.Mesh(geo, terrainMat);
   scene.add(terrain);
   updateTerrain();
+  // Névoa e alcance da câmera acompanham o tamanho do mapa (mapas grandes não somem no horizonte)
+  const span = S.size;
+  scene.fog.near = span * 0.78; scene.fog.far = span * 3.1;
+  camera.far = Math.max(4000, span * 4); camera.updateProjectionMatrix();
   $('stMap').textContent = `${S.size} m · ${R}²`;
 }
 
