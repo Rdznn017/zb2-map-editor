@@ -158,7 +158,7 @@ footer b { color: var(--accent2); font-weight: 400; }
 
     <div class="sec" id="groveSec" style="display:none">
       <h3>Grupo de árvores</h3>
-      <div class="hint" style="margin-bottom:4px">Tipos (clique para ligar/desligar)</div>
+      <div class="hint" style="margin-bottom:4px">Escolha a árvore</div>
       <div class="palette" id="groveTypes"></div>
       <div class="row" style="margin-top:8px"><label>Quantidade</label><input type="range" id="groveCount" min="2" max="60" value="12"><span class="val" id="groveCountV">12</span></div>
       <div class="row"><label>Espaço</label><input type="range" id="groveGap" min="1" max="15" step="0.5" value="3.5"><span class="val" id="groveGapV">3.5 m</span></div>
@@ -1039,11 +1039,11 @@ function pickObject(e) {
 // Um clique põe várias árvores de uma vez (tipos misturados). A arrumação vem de uma semente:
 // a prévia (cones) e o que é colocado são exatamente iguais. R sorteia outra.
 let groveSeed = (Math.random() * 1e9) | 0;
-const groveSel = new Set();          // ids escolhidos (vazio = todos)
+let groveSel = null;                  // id da árvore escolhida (null = primeira da lista)
 const grovePreview = new THREE.Group();
 scene.add(grovePreview);
 const groveConeGeo = new THREE.ConeGeometry(1.1, 3.6, 7).translate(0, 1.8, 0);
-const groveMats = [0x4fa85c, 0x3f8f72, 0x7fb24a, 0x5d9a3c, 0x2f7d55, 0x95b85a].map(c => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.6, depthWrite: false }));
+const groveConeMat = new THREE.MeshLambertMaterial({ color: 0x4fa85c, transparent: true, opacity: 0.6, depthWrite: false });
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -1051,40 +1051,33 @@ function vegTypes() {
   const v = S.items.filter(i => i.type === 'vegetation');
   return v.length ? v : [0, 1, 2, 3].map(i => ({ type: 'vegetation', id: i, name: 'Árvore ' + i }));
 }
-function groveTypes() {
+/** A única árvore escolhida (cai na primeira se a escolhida sumiu). */
+function groveTree() {
   const all = vegTypes();
-  const on = all.filter(i => groveSel.has(i.id));
-  return on.length ? on : all;
+  return all.find(i => i.id === groveSel) || all[0];
 }
 function renderGroveTypes() {
   const el = $('groveTypes'); el.innerHTML = '';
-  const all = vegTypes();
-  all.forEach((it, k) => {
+  const all = vegTypes(), chosen = groveTree();
+  all.forEach(it => {
     const b = document.createElement('button');
-    const on = !groveSel.size || groveSel.has(it.id);
-    b.className = 'sw' + (on ? ' on' : '');
-    b.innerHTML = `<i style="background:#${groveMats[k % groveMats.length].color.getHexString()}"></i>${it.name || 'Árvore ' + it.id}`;
-    b.onclick = () => {
-      if (!groveSel.size) all.forEach(i => groveSel.add(i.id));   // estava "todos": passa a escolher um a um
-      if (groveSel.has(it.id)) groveSel.delete(it.id); else groveSel.add(it.id);
-      if (!groveSel.size || groveSel.size === all.length) groveSel.clear();
-      renderGroveTypes(); groveRefresh();
-    };
+    b.className = 'sw' + (it.id === chosen.id ? ' on' : '');
+    b.innerHTML = `<i style="background:#4fa85c"></i>${it.name || 'Árvore ' + it.id}`;
+    b.onclick = () => { groveSel = it.id; renderGroveTypes(); groveRefresh(); };
     el.appendChild(b);
   });
 }
 
-/** Posições relativas ao centro: [{dx, dz, item, rot, scale, color}] */
+/** Posições relativas ao centro: [{dx, dz, rot, scale}] — todas da mesma árvore escolhida. */
 function groveLayout() {
   const R = rng(groveSeed), rad = +$('brushRadius').value, n = +$('groveCount').value, gap = +$('groveGap').value;
   const size = +$('groveSize').value / 100, vr = +$('groveVar').value / 100, dense = $('groveDense').checked;
-  const types = groveTypes(), all = vegTypes(), out = [];
+  const out = [];
   for (let tries = 0; out.length < n && tries < n * 60; tries++) {
     const a = R() * Math.PI * 2, d = rad * (dense ? Math.pow(R(), 0.8) : Math.sqrt(R()));
     const dx = Math.cos(a) * d, dz = Math.sin(a) * d;
     if (out.some(t => Math.hypot(t.dx - dx, t.dz - dz) < gap)) continue;
-    const item = types[Math.floor(R() * types.length)];
-    out.push({ dx, dz, item, rot: R() * 360, scale: size * (1 + (R() * 2 - 1) * vr), color: Math.max(0, all.indexOf(item)) % groveMats.length });
+    out.push({ dx, dz, rot: R() * 360, scale: size * (1 + (R() * 2 - 1) * vr) });
   }
   return out;
 }
@@ -1108,24 +1101,24 @@ function groveRefresh(hit) {
   if (S.tool !== 'grove' || !groveAt) { grovePreview.visible = false; return; }
   const plan = grovePlan(groveAt.x, groveAt.z);
   plan.forEach(t => {
-    const m = new THREE.Mesh(groveConeGeo, groveMats[t.color]);
+    const m = new THREE.Mesh(groveConeGeo, groveConeMat);
     m.position.copy(toThree(t.x, t.y, t.z));
     m.scale.setScalar(t.scale);
     grovePreview.add(m);
   });
   grovePreview.visible = true;
-  const want = +$('groveCount').value;
+  const want = +$('groveCount').value, tree = groveTree();
   $('groveInfo').innerHTML = plan.length < want
-    ? `<b>${plan.length}</b> de ${want} árvores cabem aqui (aumente o Raio ou diminua o Espaço)`
-    : `<b>${plan.length}</b> árvores neste clique`;
+    ? `<b>${plan.length}</b> de ${want} ${tree.name || 'árvores'} cabem aqui (aumente o Raio ou diminua o Espaço)`
+    : `<b>${plan.length}</b> × ${tree.name || 'árvore'} neste clique`;
 }
 
 function placeGrove(hit) {
-  const plan = grovePlan(hit.x, hit.z);
+  const plan = grovePlan(hit.x, hit.z), tree = groveTree();
   if (!plan.length) { toast('Nenhuma árvore cabe aqui (água ou objetos no caminho)'); return; }
   pushUndo();
-  plan.forEach(t => addObject(t.item.type, t.item.id, t.x, t.z, t.rot, t.scale, t.y));
-  toast(`Grupo de ${plan.length} árvores colocado (Ctrl+Z desfaz tudo)`);
+  plan.forEach(t => addObject(tree.type, tree.id, t.x, t.z, t.rot, t.scale, t.y));
+  toast(`Grupo de ${plan.length} × ${tree.name || 'árvore'} colocado (Ctrl+Z desfaz tudo)`);
   groveSeed = (Math.random() * 1e9) | 0;   // próximo clique: outra arrumação
   groveRefresh(hit);
 }
