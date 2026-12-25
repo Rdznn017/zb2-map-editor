@@ -70,6 +70,23 @@ main canvas { display: block; width: 100%; height: 100%; }
 .item span { font-size: 10px; color: var(--fg2); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 .item.on { border-color: var(--accent2); box-shadow: inset 0 0 0 1px var(--accent2); }
 .empty { padding: 18px 14px; color: var(--fg2); font-size: 12px; line-height: 1.6; }
+#propsSec, #prefabSec { flex: none; max-height: 46vh; overflow-y: auto; }
+#prefabSec { max-height: 22vh; }
+.group { margin: 8px 0 4px; font-size: 11px; color: var(--fg2); }
+.group:first-child { margin-top: 0; }
+.btns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.btns .btn { padding: 4px 8px; font-size: 11.5px; }
+.swatches { grid-template-columns: repeat(7, 1fr); margin-top: 8px; }
+.swatches .sw { justify-content: center; }
+.marquee { position: absolute; display: none; border: 1px solid var(--accent2); background: rgba(61,139,253,.15); pointer-events: none; }
+.float { position: absolute; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; }
+.float[hidden] { display: none; }
+.restore { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); }
+.check-panel { right: 12px; top: 12px; width: 300px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; }
+.check-panel h3 { margin: 0 0 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+.issue { padding: 8px 0; border-top: 1px solid var(--line); }
+.issue > div:first-child::before { content: "Aviso: "; color: #ffd34d; }
+.issue.erro > div:first-child::before { content: "Erro: "; color: var(--danger); }
 footer { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; padding: 0 12px; background: var(--bg2); border-top: 1px solid var(--line); font: 11px var(--mono); color: var(--fg2); overflow: hidden; white-space: nowrap; }
 footer b { color: var(--accent2); font-weight: 400; }
 @media (max-width: 900px) {
@@ -86,9 +103,11 @@ footer b { color: var(--accent2); font-weight: 400; }
     <span class="logo">ZB2 MAP EDITOR</span>
     <button class="btn" onclick="App.newMap()">Novo</button>
     <button class="btn" onclick="App.openMap()">Abrir mapa</button>
-    <button class="btn" onclick="App.saveMap()">Salvar mapa</button>
+    <button class="btn" onclick="App.saveMap()" title="Ctrl+S">Salvar mapa</button>
     <span class="sep"></span>
     <button class="btn" onclick="App.undo()" title="Ctrl+Z">Desfazer</button>
+    <button class="btn" onclick="App.redo()" title="Ctrl+Y">Refazer</button>
+    <button class="btn" onclick="App.checkMap()" title="Procura faces que piscam, áreas pesadas demais e nascimentos ruins">Verificar mapa</button>
     <span class="sep"></span>
     <button class="btn" id="btnAssets" onclick="App.pickAssets()">Carregar assets do jogo</button>
     <span class="sep desk" hidden></span>
@@ -96,11 +115,77 @@ footer b { color: var(--accent2); font-weight: 400; }
     <button class="btn desk" hidden onclick="App.launchGame()" title="Abre o Zumbi Blocks 2 pela Steam">Abrir jogo</button>
     <span class="spacer"></span>
     <span class="pack" id="packInfo">sem assets</span>
+    <button class="btn" id="btnTop" onclick="App.topView()" title="Vista de cima (T)">De cima</button>
+    <button class="btn" id="btnNight" onclick="App.toggleNight()" title="Mostra o mapa à noite, com lanterna (N)">Noite</button>
     <button class="btn" id="btnView" onclick="App.view()" title="Visualizar (V): o mouse fica preso na tela e só gira a câmera · WASD voa · Q/E desce/sobe · Esc sai">👁 Visualizar</button>
     <button class="btn primary" onclick="App.play()" title="Andar pelo mapa em primeira pessoa">▶ Jogar</button>
   </header>
 
   <aside class="left">
+    <div class="sec">
+      <h3>Ferramentas</h3>
+      <div class="tools" id="tools"></div>
+    </div>
+
+    <div class="sec" id="brushSec">
+      <h3>Pincel</h3>
+      <div class="row"><label>Raio</label><input type="range" id="brushRadius" min="2" max="80" value="18"><span class="val" id="brushRadiusV">18 m</span></div>
+      <div class="row"><label>Força</label><input type="range" id="brushStrength" min="1" max="100" value="35"><span class="val" id="brushStrengthV">35</span></div>
+      <div class="hint" id="toolHint"></div>
+    </div>
+
+    <div class="sec" id="paintSec" style="display:none">
+      <h3>Chão (cores do jogo)</h3>
+      <div class="palette" id="palette"></div>
+    </div>
+
+    <div class="sec" id="buildSec" style="display:none">
+      <h3>Construção</h3>
+      <div class="row" data-for="road"><label>Largura</label><input type="range" id="roadWidth" min="4" max="16" step="0.5" value="7"><span class="val" id="roadWidthV">7 m</span></div>
+      <div class="row" data-for="road"><label>Calçada</label><input type="range" id="roadSide" min="0" max="5" step="0.5" value="2"><span class="val" id="roadSideV">2 m</span></div>
+      <div class="row" data-for="mureta wall"><label>Altura</label><input type="range" id="wallHeight" min="0.3" max="8" step="0.1" value="1"><span class="val" id="wallHeightV">1 m</span></div>
+      <div class="row" data-for="mureta wall"><label>Espessura</label><input type="range" id="wallThick" min="0.1" max="1" step="0.05" value="0.25"><span class="val" id="wallThickV">0.25 m</span></div>
+      <label class="check" data-for="mureta wall"><input type="checkbox" id="wallFollow"> Acompanhar o terreno</label>
+      <div class="row" data-for="slab roof"><label>Altura base</label><input type="text" id="baseY" placeholder="auto" style="flex:1"></div>
+      <div class="row" data-for="roof"><label>Telhado</label><input type="text" id="roofH" placeholder="auto" style="flex:1"></div>
+      <div class="row" data-for="slab"><label>Espessura</label><input type="range" id="slabThick" min="0.1" max="1.5" step="0.05" value="0.3"><span class="val" id="slabThickV">0.3 m</span></div>
+      <div class="row" data-for="block"><label>Altura</label><input type="range" id="blockH" min="0.25" max="20" step="0.25" value="3"><span class="val" id="blockHV"></span></div>
+      <div class="row" data-for="stairs"><label>Largura</label><input type="range" id="stairW" min="1" max="12" step="0.5" value="2"><span class="val" id="stairWV"></span></div>
+      <div class="row" data-for="stairs"><label>Altura</label><input type="text" id="stairH" placeholder="auto (até onde soltar)"></div>
+      <div class="row" data-for="house"><label>Paredes</label><input type="range" id="houseH" min="2.6" max="6" step="0.1" value="3"><span class="val" id="houseHV"></span></div>
+      <div class="row" data-for="house"><label>Telhado</label><select id="houseRoof"><option value="flat">Plano</option><option value="gable">Duas águas</option><option value="none">Sem telhado</option></select></div>
+      <label class="check" data-for="house"><input type="checkbox" id="houseWin" checked> Janelas</label>
+      <div class="row" data-for="opening"><label>Tipo</label><select id="openKind"><option value="1.6,2.35,0">Porta (cabe a do jogo)</option><option value="3,2.5,0">Passagem larga</option><option value="1.2,1.1,1">Janela</option></select></div>
+      <div class="row" data-for="opening"><label>Largura</label><input type="range" id="openW" min="0.6" max="8" step="0.1" value="1.6"><span class="val" id="openWV"></span></div>
+      <div class="row" data-for="opening"><label>Altura</label><input type="range" id="openH" min="0.4" max="6" step="0.05" value="2.35"><span class="val" id="openHV"></span></div>
+      <div class="row" data-for="opening"><label>Do chão</label><input type="range" id="openSill" min="0" max="3" step="0.1" value="0"><span class="val" id="openSillV"></span></div>
+      <div data-for="mureta wall slab roof block stairs house" style="margin-top:6px"><div class="hint" style="margin-bottom:4px">Cor</div><div class="palette" id="buildPalette"></div></div>
+      <div class="hint" id="buildHint" style="margin-top:8px"></div>
+    </div>
+
+    <div class="sec" id="groveSec" style="display:none">
+      <h3>Grupo de árvores</h3>
+      <div class="hint" style="margin-bottom:4px">Escolha a árvore</div>
+      <div class="palette" id="groveTypes"></div>
+      <div class="row" style="margin-top:8px"><label>Quantidade</label><input type="range" id="groveCount" min="2" max="60" value="12"><span class="val" id="groveCountV">12</span></div>
+      <div class="row"><label>Espaço</label><input type="range" id="groveGap" min="1" max="15" step="0.5" value="3.5"><span class="val" id="groveGapV">3.5 m</span></div>
+      <div class="row"><label>Tamanho</label><input type="range" id="groveSize" min="40" max="250" value="100"><span class="val" id="groveSizeV">1.0×</span></div>
+      <div class="row"><label>Variação</label><input type="range" id="groveVar" min="0" max="60" value="25"><span class="val" id="groveVarV">25%</span></div>
+      <label class="check"><input type="checkbox" id="groveDense" checked> Mais fechado no meio</label>
+      <label class="check"><input type="checkbox" id="groveAvoid" checked> Não pôr em cima de outros objetos</label>
+      <div class="row" style="margin-top:6px"><button class="btn" id="groveShuffle" style="flex:1">Sortear outra arrumação (R)</button></div>
+      <div class="hint" id="groveInfo" style="margin-top:4px"></div>
+    </div>
+
+    <div class="sec" id="placeSec" style="display:none">
+      <h3>Objeto</h3>
+      <div class="row"><label>Escala</label><input type="range" id="objScale" min="25" max="300" value="100"><span class="val" id="objScaleV">1.0×</span></div>
+      <label class="check"><input type="checkbox" id="randRot"> Rotação aleatória</label>
+      <label class="check"><input type="checkbox" id="randScale"> Escala variada (±20%)</label>
+      <label class="check"><input type="checkbox" id="stickObj" checked> Grudar / empilhar em objetos</label>
+      <div class="row" id="densityRow" style="margin-top:6px"><label>Densidade</label><input type="range" id="density" min="1" max="20" value="5"><span class="val" id="densityV">5</span></div>
+    </div>
+
     <div class="sec">
       <h3>Mapa</h3>
       <div class="row"><label>Nome</label><input type="text" id="mapName" value="Meu Mapa"></div>
@@ -131,66 +216,17 @@ footer b { color: var(--accent2); font-weight: 400; }
     </div>
 
     <div class="sec">
-      <h3>Ferramentas</h3>
-      <div class="tools" id="tools"></div>
-    </div>
-
-    <div class="sec" id="brushSec">
-      <h3>Pincel</h3>
-      <div class="row"><label>Raio</label><input type="range" id="brushRadius" min="2" max="80" value="18"><span class="val" id="brushRadiusV">18 m</span></div>
-      <div class="row"><label>Força</label><input type="range" id="brushStrength" min="1" max="100" value="35"><span class="val" id="brushStrengthV">35</span></div>
-      <div class="hint" id="toolHint"></div>
-    </div>
-
-    <div class="sec" id="paintSec" style="display:none">
-      <h3>Chão (cores do jogo)</h3>
-      <div class="palette" id="palette"></div>
-    </div>
-
-    <div class="sec" id="buildSec" style="display:none">
-      <h3>Construção</h3>
-      <div class="row" data-for="road"><label>Largura</label><input type="range" id="roadWidth" min="4" max="16" step="0.5" value="7"><span class="val" id="roadWidthV">7 m</span></div>
-      <div class="row" data-for="road"><label>Calçada</label><input type="range" id="roadSide" min="0" max="5" step="0.5" value="2"><span class="val" id="roadSideV">2 m</span></div>
-      <div class="row" data-for="mureta wall"><label>Altura</label><input type="range" id="wallHeight" min="0.3" max="8" step="0.1" value="1"><span class="val" id="wallHeightV">1 m</span></div>
-      <div class="row" data-for="mureta wall"><label>Espessura</label><input type="range" id="wallThick" min="0.1" max="1" step="0.05" value="0.25"><span class="val" id="wallThickV">0.25 m</span></div>
-      <label class="check" data-for="mureta wall"><input type="checkbox" id="wallFollow"> Acompanhar o terreno</label>
-      <div class="row" data-for="slab roof"><label>Altura base</label><input type="text" id="baseY" placeholder="auto" style="flex:1"></div>
-      <div class="row" data-for="roof"><label>Telhado</label><input type="text" id="roofH" placeholder="auto" style="flex:1"></div>
-      <div class="row" data-for="slab"><label>Espessura</label><input type="range" id="slabThick" min="0.1" max="1.5" step="0.05" value="0.3"><span class="val" id="slabThickV">0.3 m</span></div>
-      <div data-for="mureta wall slab roof" style="margin-top:6px"><div class="hint" style="margin-bottom:4px">Cor</div><div class="palette" id="buildPalette"></div></div>
-      <div class="hint" id="buildHint" style="margin-top:8px"></div>
-    </div>
-
-    <div class="sec" id="groveSec" style="display:none">
-      <h3>Grupo de árvores</h3>
-      <div class="hint" style="margin-bottom:4px">Escolha a árvore</div>
-      <div class="palette" id="groveTypes"></div>
-      <div class="row" style="margin-top:8px"><label>Quantidade</label><input type="range" id="groveCount" min="2" max="60" value="12"><span class="val" id="groveCountV">12</span></div>
-      <div class="row"><label>Espaço</label><input type="range" id="groveGap" min="1" max="15" step="0.5" value="3.5"><span class="val" id="groveGapV">3.5 m</span></div>
-      <div class="row"><label>Tamanho</label><input type="range" id="groveSize" min="40" max="250" value="100"><span class="val" id="groveSizeV">1.0×</span></div>
-      <div class="row"><label>Variação</label><input type="range" id="groveVar" min="0" max="60" value="25"><span class="val" id="groveVarV">25%</span></div>
-      <label class="check"><input type="checkbox" id="groveDense" checked> Mais fechado no meio</label>
-      <label class="check"><input type="checkbox" id="groveAvoid" checked> Não pôr em cima de outros objetos</label>
-      <div class="row" style="margin-top:6px"><button class="btn" id="groveShuffle" style="flex:1">Sortear outra arrumação (R)</button></div>
-      <div class="hint" id="groveInfo" style="margin-top:4px"></div>
-    </div>
-
-    <div class="sec" id="placeSec" style="display:none">
-      <h3>Objeto</h3>
-      <div class="row"><label>Escala</label><input type="range" id="objScale" min="25" max="300" value="100"><span class="val" id="objScaleV">1.0×</span></div>
-      <label class="check"><input type="checkbox" id="randRot"> Rotação aleatória</label>
-      <label class="check"><input type="checkbox" id="randScale"> Escala variada (±20%)</label>
-      <label class="check"><input type="checkbox" id="stickObj" checked> Grudar / empilhar em objetos</label>
-      <div class="row" id="densityRow" style="margin-top:6px"><label>Densidade</label><input type="range" id="density" min="1" max="20" value="5"><span class="val" id="densityV">5</span></div>
-    </div>
-
-    <div class="sec">
       <h3>Atalhos</h3>
       <div class="hint">
         <b>Botão direito</b> + arrastar: girar câmera<br>
         <b>WASD</b> mover · <b>Q/E</b> descer/subir · <b>Shift</b> rápido<br>
-        <b>Roda</b>: zoom · <b>R</b>: girar objeto · <b>Del</b>: apagar selecionado<br>
-        <b>Ctrl+Z</b>: desfazer · <b>Esc</b>: sair do modo Jogar / cancelar linha<br>
+        <b>Roda</b>: zoom · <b>F</b>: ir até o selecionado · <b>T</b>: vista de cima<br>
+        <b>Ctrl+clique</b> ou <b>arrastar no vazio</b>: selecionar vários<br>
+        <b>Setas</b>: mover · <b>Page Up/Down</b>: altura · <b>Shift</b>: passo fino<br>
+        <b>R</b>: girar · <b>Del</b>: apagar<br>
+        <b>Ctrl+C / V / D</b>: copiar, colar, duplicar · <b>Ctrl+A</b>: tudo<br>
+        <b>Ctrl+Z / Y</b>: desfazer, refazer · <b>Ctrl+S</b>: salvar<br>
+        <b>Esc</b>: cancelar / soltar a seleção · <b>N</b>: noite<br>
         <b>G</b>: liga/desliga a grade · <b>Alt</b>: solta sem grudar<br>
         Rua/mureta/parede/lago: clique os pontos, <b>duplo clique</b> ou <b>Enter</b> termina, <b>Backspace</b> volta um ponto
       </div>
@@ -201,10 +237,23 @@ footer b { color: var(--accent2); font-weight: 400; }
     <div class="overlay" id="overlay"></div>
     <div class="crosshair" id="crosshair"></div>
     <div class="toast" id="toast"></div>
+    <div class="marquee" id="marquee"></div>
+    <div class="float restore" id="restore" hidden><span id="restoreText"></span><button class="btn primary" id="restoreYes">Continuar</button><button class="btn" id="restoreNo">Agora não</button></div>
+    <div class="float check-panel" id="check" hidden><h3>Verificação do mapa <button class="btn" onclick="App.closeCheck()">Fechar</button></h3><div id="checkBody"></div></div>
     <div class="measure" id="measure" hidden></div>
   </main>
 
   <aside class="right">
+    <div class="sec" id="propsSec" style="display:none">
+      <h3 id="propsTitle">Selecionado</h3>
+      <div id="props"></div>
+    </div>
+
+    <div class="sec" id="prefabSec" style="display:none">
+      <h3>Meus modelos</h3>
+      <div id="prefabs"></div>
+    </div>
+
     <div class="cat-head">
       <h3>Catálogo</h3>
       <input class="search" id="search" placeholder="Buscar modelo..." style="width:100%">
@@ -221,6 +270,7 @@ footer b { color: var(--accent2); font-weight: 400; }
     <span>Grade <b id="stGrid">off</b></span>
     <span>Mapa <b id="stMap">512 m · 129²</b></span>
     <span id="stTool"></span>
+    <span id="stAuto"></span>
   </footer>
 </div>
 
@@ -257,7 +307,7 @@ const S = {
   paletteIdx: 15,
   tool: 'raise', selected: null,
   manifest: null, files: null, items: [], itemsByKey: {}, currentItem: null,
-  category: 'all', undo: [],
+  category: 'all', undo: [], redo: [], ver: 0,
   sea: 0, grid: 0, roads: [], walls: [], slabs: [], roofs: [], spawns: [], lakes: [],
   draft: null, selStruct: null,
 };
@@ -274,7 +324,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9cc7e8);
 scene.fog = new THREE.Fog(0x9cc7e8, 400, 1600);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
-scene.add(new THREE.HemisphereLight(0xdff1ff, 0x5a6b3a, 0.75));
+const hemi = new THREE.HemisphereLight(0xdff1ff, 0x5a6b3a, 0.75);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff3dd, 0.9);
 sun.position.set(-300, 500, 200);
 scene.add(sun);
@@ -284,7 +335,7 @@ const water = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000),
 water.rotation.x = -Math.PI / 2;
 scene.add(water);
 
-const terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const terrainMat = new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true, flatShading: true });
 let terrain = null;
 const objectsGroup = new THREE.Group();
 scene.add(objectsGroup);
@@ -294,9 +345,6 @@ const brush = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64),
 brush.rotation.x = -Math.PI / 2;
 brush.renderOrder = 10;
 scene.add(brush);
-const selBox = new THREE.BoxHelper(undefined, 0x3d8bfd);
-selBox.visible = false;
-scene.add(selBox);
 let ghost = null;
 
 // ============================================================ conversão de coordenadas
@@ -404,7 +452,7 @@ function terrainHit(ray) {
 
 // ============================================================ ferramentas
 const TOOLS = [
-  { id: 'select', ic: '⌖', name: 'Selecionar', key: '1', hint: 'Clique num objeto para selecionar. Arraste para mover. <b>R</b> gira, <b>Del</b> apaga.' },
+  { id: 'select', ic: '⌖', name: 'Selecionar', key: '1', hint: 'Clique em qualquer coisa (objeto, parede, laje, rua...) e <b>arraste</b> para mover. <b>Ctrl+clique</b> junta mais itens; arrastar no vazio abre uma caixa. <b>Ctrl+D</b> duplica, <b>R</b> gira, <b>Del</b> apaga.' },
   { id: 'raise',  ic: '▲', name: 'Subir',      key: '2', hint: 'Segure o botão esquerdo para levantar o terreno.' },
   { id: 'lower',  ic: '▼', name: 'Baixar',     key: '3', hint: 'Segure para afundar. Abaixo de 0 vira água.' },
   { id: 'smooth', ic: '〰', name: 'Suavizar',   key: '4', hint: 'Arredonda picos e quinas.' },
@@ -418,21 +466,31 @@ const TOOLS = [
   { id: 'mureta', ic: '▭', name: 'Mureta',     key: '',  hint: '' },
   { id: 'wall',   ic: '▯', name: 'Parede',     key: '',  hint: '' },
   { id: 'slab',   ic: '▬', name: 'Laje/Teto',  key: '',  hint: '' },
-  { id: 'roof',   ic: '⌂', name: 'Telhado',    key: '',  hint: '' },
+  { id: 'roof',   ic: '⏶', name: 'Telhado',    key: '',  hint: '' },
+  { id: 'block',  ic: '■', name: 'Bloco',      key: '',  hint: '' },
+  { id: 'stairs', ic: '▟', name: 'Escada',     key: '',  hint: '' },
+  { id: 'house',  ic: '⌂', name: 'Casa',       key: '',  hint: '' },
+  { id: 'opening',ic: '◫', name: 'Porta/janela', key: '', hint: '' },
+  { id: 'stamp',  hidden: true, name: 'Colar', hint: 'Clique onde colocar a cópia (pode repetir). <b>R</b> gira 90°, <b>Shift+R</b> 15°, <b>Esc</b> termina.' },
   { id: 'spawn',  ic: '⚑', name: 'Nascimento', key: '',  hint: '' },
   { id: 'lake',   ic: '≈', name: 'Lago',       key: '',  hint: '' },
 ];
 const BRUSH_TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint', 'scatter', 'erase', 'grove'];
-TOOLS.forEach(t => {
+const TOOL_GROUPS = [['Objetos', ['select', 'place', 'scatter', 'grove', 'erase']], ['Terreno', ['raise', 'lower', 'smooth', 'flatten', 'paint', 'lake']],
+  ['Construção', ['house', 'block', 'stairs', 'wall', 'opening', 'mureta', 'slab', 'roof', 'road', 'spawn']]];
+TOOL_GROUPS.forEach(([title, ids]) => {
+  const h = document.createElement('div'); h.className = 'group'; h.style.gridColumn = '1 / -1'; h.textContent = title; $('tools').appendChild(h);
+  ids.map(id => TOOLS.find(t => t.id === id)).forEach(t => {
   const b = document.createElement('button');
   b.className = 'tool'; b.dataset.tool = t.id;
   b.innerHTML = `<span class="ic">${t.ic}</span>${t.name}<kbd>${t.key || '&nbsp;'}</kbd>`;
   b.onclick = () => setTool(t.id);
   $('tools').appendChild(b);
+  });
 });
 function setTool(id) {
   if (S.draft && S.draft.tool !== id) cancelDraft();
-  rectStart = null;
+  rectStart = null; stairFrom = null; clearStamp();
   S.tool = id;
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === id));
   const t = TOOLS.find(t => t.id === id);
@@ -446,6 +504,7 @@ function setTool(id) {
   const isBuild = BUILD_TOOLS.includes(id);
   $('buildSec').style.display = isBuild ? '' : 'none';
   $('brushSec').style.display = isBuild ? 'none' : '';
+  document.querySelectorAll('#brushSec .row').forEach(r => r.style.display = BRUSH_TOOLS.includes(id) ? '' : 'none');
   if (isBuild) {
     document.querySelectorAll('#buildSec [data-for]').forEach(el => el.style.display = el.dataset.for.split(' ').includes(id) ? '' : 'none');
     $('buildHint').innerHTML = BUILD_HINTS[id] || '';
@@ -458,7 +517,7 @@ function setTool(id) {
   }
   brush.visible = false;
   updateGhost();
-  if (id !== 'select') { select(null); selectStruct(null); }
+  if (id !== 'select') setSel([]);
 }
 
 ['brushRadius', 'brushStrength', 'objScale', 'density'].forEach(id => {
@@ -470,6 +529,7 @@ function setTool(id) {
 
 // ---------- pincéis de terreno
 let flattenTarget = null;
+let groundObjs = [];   // objetos que estavam no chão quando o pincel começou (os empilhados não caem)
 function applyBrush(hit, dt) {
   const R = S.res, st = step(), rad = +$('brushRadius').value, str = +$('brushStrength').value / 100;
   const c0 = Math.max(0, Math.floor((hit.x - rad) / st)), c1 = Math.min(R - 1, Math.ceil((hit.x + rad) / st));
@@ -980,18 +1040,19 @@ function addHouseFurniture(holder, o) {
     });
   }));
 }
-function makeVisual(o) {
+function makeVisual(o, parent) {
   const item = S.itemsByKey[itemKey(o.type, o.id)];
   const holder = new THREE.Group();
   holder.userData.obj = o;
   const ph = placeholder(o.type);
   holder.add(ph);
+  if (parent) parent.add(holder);
   loadModel(item).then(model => {
     if (!model || !holder.parent) return;
     holder.remove(ph);
     holder.add(model.clone(true));
     if (o.type === 'house') addHouseFurniture(holder, o);
-    if (S.selected === o) selBox.setFromObject(holder);
+    if (inSel(o)) refreshSel();
   });
   return holder;
 }
@@ -1016,14 +1077,13 @@ function removeObject(o) {
   const i = S.objects.indexOf(o);
   if (i >= 0) S.objects.splice(i, 1);
   if (o.node) objectsGroup.remove(o.node);
-  if (S.selected === o) select(null);
+  if (inSel(o)) setSel(sel.filter(r => r.item !== o));
   $('stObjects').textContent = S.objects.length;
 }
 function snapObjectsIn(hit, rad) {
-  for (const o of S.objects) if (Math.hypot(o.x - hit.x, o.z - hit.z) < rad + 2) {
+  for (const o of groundObjs) if (Math.hypot(o.x - hit.x, o.z - hit.z) < rad + 2) {
     const y = heightAt(o.x, o.z); if (y !== null) { o.y = y; syncNode(o); }
   }
-  if (S.selected) selBox.setFromObject(S.selected.node);
 }
 function rebuildAllObjects() {
   objectsGroup.clear();
@@ -1031,18 +1091,8 @@ function rebuildAllObjects() {
   $('stObjects').textContent = S.objects.length;
 }
 
-function select(o) {
-  S.selected = o;
-  if (o) S.selStruct = null;
-  selBox.visible = !!o;
-  if (o) selBox.setFromObject(o.node);
-}
-function pickObject(e) {
-  raycaster.ray.copy(rayFromEvent(e));
-  const hits = raycaster.intersectObjects(objectsGroup.children, true);
-  for (const h of hits) { let n = h.object; while (n && !n.userData.obj) n = n.parent; if (n) return n.userData.obj; }
-  return null;
-}
+function select(o) { setSel(o ? [{ list: 'objects', item: o }] : []); }
+
 
 // ============================================================ grupo de árvores
 // Um clique põe várias árvores de uma vez (tipos misturados). A arrumação vem de uma semente:
@@ -1170,12 +1220,14 @@ function updateGhost() {
 const structGroup = new THREE.Group();   // ruas, muros, lajes, telhados (sólidos)
 const markGroup = new THREE.Group();     // nascimentos e lagos
 scene.add(structGroup, markGroup);
-const structMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+const structMat = new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, vertexColors: true, flatShading: true, side: THREE.DoubleSide });
 const lakeMat = new THREE.MeshLambertMaterial({ color: 0x3f8fa8, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
 const spawnMat = new THREE.MeshLambertMaterial({ color: 0x5ab86a });
-const BUILD_TOOLS = ['road', 'mureta', 'wall', 'slab', 'roof', 'spawn', 'lake'];
+const spawnBody = new THREE.CylinderGeometry(0.45, 0.45, 1.8, 12), spawnArrow = new THREE.ConeGeometry(0.35, 0.8, 8);
+const BUILD_TOOLS = ['road', 'mureta', 'wall', 'slab', 'roof', 'spawn', 'lake', 'block', 'stairs', 'house', 'opening'];
+const QUICK_TOOLS = ['block', 'stairs', 'house', 'opening'];
 const LINE_TOOLS = ['road', 'mureta', 'wall', 'lake'];
-const buildColor = { mureta: 9, wall: 11, slab: 5, roof: 2 };
+const buildColor = { mureta: 9, wall: 11, slab: 5, roof: 2, block: 10, stairs: 5, house: 11 };
 const LISTS = ['roads', 'walls', 'slabs', 'roofs', 'spawns', 'lakes'];
 
 function mapForGeo() {
@@ -1198,35 +1250,49 @@ function trisToMesh(tris) {
   return new THREE.Mesh(g, structMat);
 }
 const geoH = (x, z) => heightAt(x, z);
+const structNodes = new Map();   // item → desenho dele
+function structTris(list, it) {
+  const t = [];
+  if (list === 'walls') GEO.wall(t, it, geoH, S.sea); else if (list === 'slabs') GEO.slab(t, it); else if (list === 'roofs') GEO.roof(t, it);
+  return t;
+}
+function drawStruct(list, it) {
+  const old = structNodes.get(it);
+  if (old) { old.parent && old.parent.remove(old); if (list !== 'spawns' && old.geometry) old.geometry.dispose(); structNodes.delete(it); }
+  let n = null, group = structGroup;
+  if (list === 'spawns') {
+    n = new THREE.Group(); group = markGroup;
+    const body = new THREE.Mesh(spawnBody, spawnMat); body.position.y = 0.9;
+    const arrow = new THREE.Mesh(spawnArrow, spawnMat); arrow.position.set(0, 1.2, -0.8); arrow.rotation.x = -Math.PI / 2;
+    n.add(body, arrow);
+    n.position.copy(toThree(it.X, it.Y, it.Z)); n.rotation.y = -it.RotY * Math.PI / 180;
+  } else if (list === 'lakes') {
+    const pts = []; for (let i = 0; i + 1 < it.Points.length; i += 2) pts.push(new THREE.Vector2(it.Points[i], it.Points[i + 1]));
+    if (pts.length < 3) return;
+    const pos = [];
+    THREE.ShapeUtils.triangulateShape(pts, []).forEach(f => f.forEach(k => { const q = toThree(pts[k].x, it.Level, pts[k].y); pos.push(q.x, q.y, q.z); }));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    n = new THREE.Mesh(g, lakeMat); group = markGroup;
+  } else { const t = structTris(list, it); if (!t.length) return; n = trisToMesh(t); }
+  n.userData.struct = { list, item: it };
+  structNodes.set(it, n); group.add(n);
+}
+let roadNode = null;
+function drawRoads() {   // todas as ruas juntas (cruzamentos)
+  if (roadNode) { structGroup.remove(roadNode); roadNode.geometry.dispose(); roadNode = null; }
+  const t = []; GEO.roadNetwork(t, S.roads, geoH, S.sea);
+  if (!t.length) return;
+  roadNode = trisToMesh(t); roadNode.userData.struct = { list: 'roads', item: null }; structGroup.add(roadNode);
+}
+function countBuild() { $('stBuild').textContent = S.roads.length + S.walls.length + S.slabs.length + S.roofs.length; }
 function rebuildStructures() {
   structGroup.children.forEach(m => m.geometry.dispose()); structGroup.clear();
   markGroup.children.forEach(m => m.geometry && m.geometry.dispose()); markGroup.clear();
-  const add = (list, item, tris) => { if (!tris.length) return; const m = trisToMesh(tris); m.userData.struct = { list, item }; structGroup.add(m); };
-  { const t = []; GEO.roadNetwork(t, S.roads, geoH, S.sea); add('roads', null, t); }   // todas as ruas juntas (cruzamentos)
-  for (const w of S.walls) { const t = []; GEO.wall(t, w, geoH, S.sea); add('walls', w, t); }
-  for (const s of S.slabs) { const t = []; GEO.slab(t, s); add('slabs', s, t); }
-  for (const r of S.roofs) { const t = []; GEO.roof(t, r); add('roofs', r, t); }
-  for (const sp of S.spawns) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.8, 12), spawnMat); body.position.y = 0.9;
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 8), spawnMat); arrow.position.set(0, 1.2, -0.8); arrow.rotation.x = -Math.PI / 2;
-    g.add(body, arrow);
-    g.position.copy(toThree(sp.X, sp.Y, sp.Z)); g.rotation.y = -sp.RotY * Math.PI / 180;
-    g.traverse(n => n.userData.struct = { list: 'spawns', item: sp });
-    markGroup.add(g);
-  }
-  for (const l of S.lakes) {
-    const pts = []; for (let i = 0; i + 1 < l.Points.length; i += 2) pts.push(new THREE.Vector2(l.Points[i], l.Points[i + 1]));
-    if (pts.length < 3) continue;
-    const faces = THREE.ShapeUtils.triangulateShape(pts, []);
-    const pos = [];
-    faces.forEach(f => f.forEach(k => { const q = toThree(pts[k].x, l.Level, pts[k].y); pos.push(q.x, q.y, q.z); }));
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, lakeMat); m.userData.struct = { list: 'lakes', item: l };
-    markGroup.add(m);
-  }
+  structNodes.clear(); roadNode = null;
+  drawRoads();
+  ['walls', 'slabs', 'roofs', 'spawns', 'lakes'].forEach(l => S[l].forEach(it => drawStruct(l, it)));
   $('stObjects').textContent = S.objects.length;
-  $('stBuild').textContent = S.roads.length + S.walls.length + S.slabs.length + S.roofs.length;
+  countBuild(); refreshSel();
 }
 let structTimer = 0;
 const structSoon = () => { clearTimeout(structTimer); structTimer = setTimeout(rebuildStructures, 120); };
@@ -1407,7 +1473,7 @@ function rectFrom(a, b) {
   return { x0, x1, z0, z1 };
 }
 function showRect(a, b) {
-  const r = rectFrom(a, b), y = supportY(r.x0, r.z0, r.x1, r.z1);
+  const r = rectFrom(a, b), y = QUICK_TOOLS.includes(S.tool) ? rectPlaneY : supportY(r.x0, r.z0, r.x1, r.z1);
   const c = toThree((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2);
   rectHelper.position.copy(c); rectHelper.scale.set(Math.max(0.1, r.x1 - r.x0), 0.3, Math.max(0.1, r.z1 - r.z0));
   rectHelper.visible = true;
@@ -1418,7 +1484,8 @@ function rectPiece(tool, r) {
   const manual = parseFloat(String($('baseY').value).replace(',', '.'));
   const Y = r2(isFinite(manual) ? manual : supportY(r.x0, r.z0, r.x1, r.z1));
   const X = r2((r.x0 + r.x1) / 2), Z = r2((r.z0 + r.z1) / 2);
-  if (tool === 'slab') return { X, Z, W: r2(W), D: r2(D), RotY: 0, Y, Thick: +$('slabThick').value, Color: buildColor.slab };
+  // 3 cm para fora e para cima das paredes: rente a elas, as faces piscariam no jogo
+  if (tool === 'slab') return { X, Z, W: r2(W + 0.06), D: r2(D + 0.06), RotY: 0, Y: isFinite(manual) ? Y : r2(Y + 0.03), Thick: +$('slabThick').value, Color: buildColor.slab };
   // cumeeira no lado comprido
   const rot = W > D ? 90 : 0, w = W > D ? D : W, d = W > D ? W : D;
   const mh = parseFloat(String($('roofH').value).replace(',', '.'));
@@ -1432,6 +1499,7 @@ function rectTris(tool, r) {
 function finishRect(a, b) {
   rectHelper.visible = false; setPreview(null);
   const r = rectFrom(a, b), W = r.x1 - r.x0, D = r.z1 - r.z0;
+  if (QUICK_TOOLS.includes(S.tool)) { if (W >= rectMin() && D >= rectMin()) addPieces(rectPieces(r)); else toast('Arraste um retângulo maior'); return; }
   if (W < 1 || D < 1) { toast('Arraste um retângulo maior'); return; }
   pushUndo();
   (S.tool === 'slab' ? S.slabs : S.roofs).push(rectPiece(S.tool, r));
@@ -1520,8 +1588,12 @@ const fmt = v => v.toFixed(1).replace('.', ',');
 function buildHover(e) {
   const tool = S.tool, isBuild = BUILD_TOOLS.includes(tool) || (tool === 'place' && rowStart);
   if (!isBuild || play.on) { cursorMark.visible = false; gridHelp.visible = false; showMeasure(e, null); if (!S.draft && !rectStart) setPreview(null); return; }
+  if (rightDrag) return;
   let cur = null, label = null, tris = null;
-  if (LINE_TOOLS.includes(tool) || tool === 'spawn') {
+  if (QUICK_TOOLS.includes(tool)) {
+    const q = quickHover(e); cur = q.cur || null; label = q.label || null; tris = q.tris || null;
+    if (rectStart && cur) showRect(rectStart, cur);
+  } else if (LINE_TOOLS.includes(tool) || tool === 'spawn') {
     const sp = surfaceHit(e);
     if (sp) cur = tool === 'spawn' ? snapGrid(sp) : draftPoint(sp, e);
     if (cur && tool === 'spawn') cur.y = sp.y;
@@ -1576,50 +1648,13 @@ function buildHover(e) {
   setPreview(tris);
 }
 
-// ---------- seleção / remoção de construções
-function pickStruct(e) {
-  raycaster.ray.copy(rayFromEvent(e));
-  const hits = raycaster.intersectObjects([...structGroup.children, ...markGroup.children], true);
-  for (const h of hits) {
-    let n = h.object; while (n && !n.userData.struct) n = n.parent;
-    if (!n) continue;
-    if (n.userData.struct.list === 'roads') {
-      // malha única de ruas: escolhe a rua cujo eixo passa mais perto do clique
-      const m = fromThree(h.point); let best = null, bd = Infinity;
-      for (const r of S.roads) { const d = GEO.distToPolyline(m.x, m.z, r.Points); if (d < bd) { bd = d; best = r; } }
-      if (!best) continue;
-      return { st: { list: 'roads', item: best }, mesh: n, road: best };
-    }
-    return { st: n.userData.struct, mesh: n };
-  }
-  return null;
-}
-function removeStruct(st) {
-  const l = S[st.list], i = l.indexOf(st.item);
-  if (i >= 0) l.splice(i, 1);
-  if (S.selStruct && S.selStruct.item === st.item) selectStruct(null);
-  rebuildStructures();
-}
-function selectStruct(p) {
-  S.selStruct = p ? p.st : null;
-  if (p && p.road) {
-    S.selected = null;
-    const b = new THREE.Box3();
-    for (let i = 0; i + 1 < p.road.Points.length; i += 2) {
-      const x = p.road.Points[i], z = p.road.Points[i + 1], h = heightAt(x, z) || 0;
-      b.expandByPoint(toThree(x, h + 1, z)); b.expandByPoint(toThree(x, h - 0.5, z));
-    }
-    b.expandByScalar(p.road.Width / 2 + (p.road.Sidewalk || 0));
-    const sz = new THREE.Vector3(), c = new THREE.Vector3(); b.getSize(sz); b.getCenter(c);
-    const dummy = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z)); dummy.position.copy(c); dummy.updateMatrixWorld();
-    selBox.setFromObject(dummy); dummy.geometry.dispose(); selBox.visible = true;
-  }
-  else if (p) { S.selected = null; selBox.setFromObject(p.mesh); selBox.visible = true; }
-  else if (!S.selected) selBox.visible = false;
-}
+// ---------- apagar construções com o pincel
+
+
+
 function structNear(st, x, z, rad) {
   const it = st;
-  if (it.Points) { for (let i = 0; i + 1 < it.Points.length; i += 2) if (Math.hypot(it.Points[i] - x, it.Points[i + 1] - z) < rad) return true; return false; }
+  if (it.Points) return GEO.distToPolyline(x, z, it.Points) < rad;
   return Math.hypot(it.X - x, it.Z - z) < rad;
 }
 function eraseStructs(x, z, rad) {
@@ -1644,13 +1679,17 @@ function buildPaletteUI() {
 const BUILD_HINTS = {
   road: 'Clique os pontos da rua: o anel amarelo mostra onde, e a rua aparece transparente antes de confirmar. Perto de outra rua o anel fica <b>verde</b> (vira cruzamento ou emenda). <b>Shift</b> trava o ângulo. <b>Duplo clique</b> ou <b>Enter</b> termina.',
   mureta: 'Clique os pontos da mureta (o anel amarelo mostra onde; fica <b>verde</b> quando gruda numa ponta). <b>Shift</b> trava o ângulo em 15°. Com altura 1 m e espessura 0,25 m ela vira a <b>cerca do próprio jogo</b>: dá para pular com espaço e todos veem.',
-  wall: 'Clique os cantos da parede. Sem "acompanhar o terreno", a base fica reta na altura mais alta do chão (bom para casas). Deixe um vão e coloque uma porta do catálogo.',
+  wall: 'Clique os cantos da parede. Sem "acompanhar o terreno", a base fica reta na altura mais alta do chão (bom para casas). Para abrir uma porta ou janela depois, use <b>Porta/janela</b>.',
   slab: '<b>Clique dentro das paredes</b> de uma casa: o teto encaixa sozinho em cima delas. Ou arraste um retângulo (os cantos grudam nas quinas das paredes).',
   roof: '<b>Clique dentro das paredes</b>: o telhado encaixa sozinho. Ou arraste um retângulo. A cumeeira fica no lado comprido.',
+  block: 'Arraste um retângulo no chão: sobe um bloco com a <b>Altura</b> escolhida. Comece em cima de outro bloco para empilhar. Um clique só põe um cubo de 2 m.',
+  stairs: '<b>Arraste de baixo até em cima</b> de um bloco ou laje: a altura e os degraus saem sozinhos, no tamanho que o personagem sobe sem pular. <b>Shift</b> trava o ângulo.',
+  house: 'Arraste um retângulo: a casa sai pronta, com piso, porta, janelas e telhado. A porta fica no lado virado para você. Depois dá para mexer em cada parte com <b>Selecionar</b>.',
+  opening: 'Aponte para uma parede pronta e clique: abre o vão no lugar. Perto do meio da parede ele centraliza sozinho.',
   spawn: 'Clique onde os jogadores nascem (vale para todos). Pode pôr vários: o jogo reveza entre eles. <b>R</b> gira o próximo.',
   lake: 'Contorne o buraco clicando na borda. A água fica um pouco abaixo do ponto mais baixo da borda. Só quem tem o mod vê a água do lago.',
 };
-['roadWidth', 'roadSide', 'wallHeight', 'wallThick', 'slabThick'].forEach(id => {
+['roadWidth', 'roadSide', 'wallHeight', 'wallThick', 'slabThick', 'blockH', 'stairW', 'houseH', 'openW', 'openH', 'openSill'].forEach(id => {
   const el = $(id), out = $(id + 'V'), fmt = () => out.textContent = el.value + ' m';
   el.addEventListener('input', fmt); fmt();
 });
@@ -1705,7 +1744,7 @@ function startPlay() {
   cam.pos.copy(toThree(p.x, Math.max(h, S.sea) + 1.7, p.z));
   cam.pitch = 0;
   play.on = true; play.vy = 0;
-  brush.visible = false; if (ghost) ghost.visible = false; selBox.visible = false;
+  brush.visible = false; if (ghost) ghost.visible = false; setSel([]);
   $('crosshair').style.display = 'block';
   showOverlay('Modo Jogar: WASD andar · Shift correr · Espaço pular · mouse olhar · Esc volta ao editor');
   lockPointer();
@@ -1780,12 +1819,12 @@ canvas.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   const hit = terrainHit(rayFromEvent(e));
   if (S.tool === 'select') {
-    const o = pickObject(e);
-    select(o);
-    if (o) { pushUndo(); dragObj = o; return; }
-    selectStruct(pickStruct(e));
+    selectDown(e);
     return;
   }
+  if (S.tool === 'stamp') { placeStamp(e); return; }
+  if (S.tool === 'stairs') { stairFrom = stairPoint(e); return; }
+  if (S.tool === 'opening') { const o = openingAt(e); if (o && !o.msg) { cutOpening(o); setPreview(null); } else toast(o ? o.msg : 'Clique numa parede'); return; }
   if (S.tool === 'place') {
     if (!S.currentItem) { toast('Escolha um modelo no catálogo à direita'); return; }
     const rot = $('randRot').checked ? Math.random() * 360 : ghostRot, sc = currentScale();
@@ -1805,9 +1844,10 @@ canvas.addEventListener('mousedown', e => {
     return;
   }
   if (LINE_TOOLS.includes(S.tool)) { const p = surfaceHit(e); if (p) addDraftPoint(p, e); return; }
-  if (S.tool === 'slab' || S.tool === 'roof') {
+  if (RECT_TOOLS.includes(S.tool)) {
     const hp = surfaceHit(e) || hit; if (!hp) return;
-    rectPlaneY = supportY(hp.x - 1.5, hp.z - 1.5, hp.x + 1.5, hp.z + 1.5);
+    rectOnTop = !!(hp.onStruct || hp.onObj);
+    rectPlaneY = QUICK_TOOLS.includes(S.tool) ? hp.y : supportY(hp.x - 1.5, hp.z - 1.5, hp.x + 1.5, hp.z + 1.5);
     rectDown = { cx: e.clientX, cy: e.clientY, hit: hp };
     rectStart = snapWallPoint(planePoint(e, rectPlaneY) || hp); showRect(rectStart, rectStart);
     return;
@@ -1817,16 +1857,26 @@ canvas.addEventListener('mousedown', e => {
   if (S.tool === 'scatter' && !S.currentItem) { toast('Escolha um modelo (ex.: uma árvore) no catálogo'); return; }
   pushUndo();
   leftDown = true; lastHit = hit;
+  groundObjs = S.objects.filter(o => Math.abs(o.y - heightAt(o.x, o.z)) < 0.15);
   flattenTarget = S.tool === 'flatten' ? heightAt(hit.x, hit.z) : null;
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 2) rightDrag = false;
   if (e.button === 0) {
     if (leftDown && ['raise', 'lower', 'smooth', 'flatten'].includes(S.tool)) structSoon();   // ruas/muretas acompanham o terreno
+    dragUp(e);
     leftDown = false; dragObj = null;
+    if (stairFrom) {
+      const a = stairFrom, b = stairPoint(e), s = b && stairPieces(a, b); stairFrom = null; setPreview(null);
+      if (s && s.slabs) addPieces(s); else if (s) toast(s.msg[0].toUpperCase() + s.msg.slice(1));
+    }
     if (rectStart) {
       const a = rectStart, d = rectDown; rectStart = null; rectDown = null;
-      if (d && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 6) fitToWalls(d.hit);   // clique: encaixa nas paredes
+      if (d && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 6) {
+        if (S.tool === 'block') { finishRect({ x: a.x - 1, z: a.z - 1 }, { x: a.x + 1, z: a.z + 1 }); }
+        else if (S.tool === 'house') { rectHelper.visible = false; toast('Arraste para desenhar a casa'); }
+        else fitToWalls(d.hit);
+      }   // clique sem arrastar
       else { const b = planePoint(e, rectPlaneY); if (b) finishRect(a, snapWallPoint(b)); else rectHelper.visible = false; }
     }
     if (rowStart) { const a = rowStart; rowStart = null; draftLine.visible = draftDots.visible = false; finishRow(a, e); }
@@ -1857,12 +1907,14 @@ canvas.addEventListener('mousemove', e => {
     ghost.visible = !!gp;
     if (gp) { ghost.position.copy(toThree(gp.x, gp.y, gp.z)); ghost.rotation.y = -ghostRot * Math.PI / 180; }
   }
+  if (stamp) stampHover(e);
+  if (drag || marquee) dragMove(e);
   if (dragObj) {
     const it = S.itemsByKey[itemKey(dragObj.type, dragObj.id)];
     const gp = placement(e, it, dragObj.scale, dragObj.rot, dragObj);
-    if (gp) { dragObj.x = gp.x; dragObj.z = gp.z; dragObj.y = gp.y; syncNode(dragObj); selBox.setFromObject(dragObj.node); }
+    if (gp) { dragObj.x = gp.x; dragObj.z = gp.z; dragObj.y = gp.y; syncNode(dragObj); refreshSel(); }
   }
-  buildHover(e);
+  if (!drag) buildHover(e);
   if (rowStart && S.currentItem) {
     const b = placement(e, S.currentItem, +$('objScale').value / 100, ghostRot);
     if (b) { const pts = rowPositions(rowStart, b).map(q => toThree(q.x, q.y + 0.4, q.z)); draftLine.geometry.setFromPoints([toThree(rowStart.x, rowStart.y + 0.4, rowStart.z), toThree(b.x, b.y + 0.4, b.z)]); draftDots.geometry.setFromPoints(pts); draftLine.visible = draftDots.visible = true; }
@@ -1877,29 +1929,40 @@ canvas.addEventListener('wheel', e => {
 
 window.addEventListener('keydown', e => {
   const tag = e.target.tagName;
-  if (tag === 'INPUT' && (e.target.type === 'text' || e.target.type === 'search')) return;
-  if (tag === 'SELECT') return;
-  const k = e.key.toLowerCase();
+  const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl && k === 's') { e.preventDefault(); saveMap(); return; }
+  if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && !['range', 'checkbox'].includes(e.target.type))) return;
+  if (ctrl && !play.on && !viewMode.on) {
+    const act = { z: e.shiftKey ? redo : undo, y: redo, c: copySel, x: () => copySel() && deleteSel(), v: paste, d: duplicateSel, a: selectAll }[k];
+    if (act) { e.preventDefault(); act(); return; }
+  }
+  if (ctrl) return;
   keys[k === 'shift' ? 'shift' : k] = true;
-  if (e.ctrlKey && k === 'z') { e.preventDefault(); undo(); return; }
   if (play.on) { if (k === ' ') e.preventDefault(); return; }
   if (viewMode.on) { if (k === 'v' || k === 'escape') stopView(); return; }   // WASD/QE continuam voando (laço principal)
   if (k === 'v' && !e.ctrlKey && !e.altKey) { startView(); return; }
   if (k === 'enter' && S.draft) { finishDraft(); return; }
-  if (k === 'escape') { if (S.draft) cancelDraft(); if (rectStart) { rectStart = null; rectHelper.visible = false; } return; }
+  if (k === 'escape') { if (S.draft) cancelDraft(); else if (rectStart) { rectStart = null; rectHelper.visible = false; } else if (stairFrom) stairFrom = null; else if (S.tool === 'stamp') setTool('select'); else setSel([]); setPreview(null); return; }
+  if (k === 'f') { focusSel(); return; }
+  if (k === 't') { topView(); return; }
+  if (k === 'n') { toggleNight(); return; }
+  if (sel.length && k.startsWith('arrow') && tag !== 'INPUT') {
+    e.preventDefault();
+    // a seta segue a câmera, no eixo do mapa mais próximo
+    const q = Math.round(cam.yaw / (Math.PI / 2)) + { arrowup: 0, arrowright: 1, arrowdown: 2, arrowleft: 3 }[k], n = nudge();
+    moveSel(Math.round(Math.sin(q * Math.PI / 2)) * n, 0, Math.round(Math.cos(q * Math.PI / 2)) * n, 'nudge'); return;
+  }
+  if (sel.length && (k === 'pageup' || k === 'pagedown')) { e.preventDefault(); moveSel(0, k === 'pageup' ? nudge() : -nudge(), 0, 'up'); return; }
   if (k === 'backspace' && S.draft) { e.preventDefault(); S.draft.pts.pop(); if (!S.draft.pts.length) cancelDraft(); else updateDraftLine(null); return; }
   if (k === 'g' && !e.ctrlKey) { setGrid(S.grid ? 0 : 1); return; }
   const t = TOOLS.find(t => t.key === e.key); if (t && !e.ctrlKey) setTool(t.id);
   if (k === 'r') {
     if (S.tool === 'grove') { groveSeed = (Math.random() * 1e9) | 0; groveRefresh(); }
     else if (S.tool === 'place' || S.tool === 'spawn') { ghostRot = (ghostRot + (e.shiftKey ? 15 : 90)) % 360; $('randRot').checked = false; if (S.tool === 'spawn') toast('Próximo nascimento virado para ' + ghostRot + '°'); }
-    else if (S.selStruct && (S.selStruct.list === 'slabs' || S.selStruct.list === 'roofs' || S.selStruct.list === 'spawns')) {
-      pushUndo(); const it = S.selStruct.item; it.RotY = ((it.RotY || 0) + (S.selStruct.list === 'spawns' ? 45 : 90)) % 360; rebuildStructures(); selectStruct(null);
-    }
-    else if (S.selected) { pushUndo(); S.selected.rot = (S.selected.rot + (e.shiftKey ? -45 : 45) + 360) % 360; syncNode(S.selected); selBox.setFromObject(S.selected.node); }
+    else if (S.tool === 'stamp') turnStamp(e.shiftKey ? 15 : 90);
+    else if (sel.length) turnSel(e.shiftKey ? 15 : 90);
   }
-  if ((k === 'delete' || k === 'backspace') && S.selected) { pushUndo(); removeObject(S.selected); }
-  else if ((k === 'delete' || k === 'backspace') && S.selStruct) { pushUndo(); removeStruct(S.selStruct); }
+  if (k === 'delete' || k === 'backspace') deleteSel();
 });
 window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k === 'shift' ? 'shift' : k] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
@@ -1944,6 +2007,7 @@ function frame(now) {
     }
   }
   updateCamera();
+  if (night) { lamp.position.copy(camera.position); lamp.target.position.copy(camera.position).add(lookDir); }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
@@ -1962,7 +2026,15 @@ function snapshot() {
            objects: S.objects.map(o => ({ type: o.type, id: o.id, x: o.x, y: o.y, z: o.z, rot: o.rot, scale: o.scale })),
            sea: S.sea, build: deep({ roads: S.roads, walls: S.walls, slabs: S.slabs, roofs: S.roofs, spawns: S.spawns, lakes: S.lakes }) };
 }
-function pushUndo() { S.undo.push(snapshot()); if (S.undo.length > 40) S.undo.shift(); }
+let undoTag = null, undoAt = 0;
+// tag: ações repetidas em sequência (setas, giro) viram um desfazer só
+function pushUndo(tag) {
+  const now = Date.now(), same = tag && tag === undoTag && now - undoAt < 900;
+  undoTag = tag || null; undoAt = now; S.ver++; updateTitle();
+  if (same) return;
+  S.undo.push(snapshot()); if (S.undo.length > 40) S.undo.shift();
+  S.redo = [];
+}
 function restore(st) {
   const resized = st.size !== S.size || st.res !== S.res;
   S.size = st.size; S.res = st.res; S.heights = st.heights; S.ground = st.ground;
@@ -1970,9 +2042,15 @@ function restore(st) {
   if (st.build) { LISTS.forEach(l => S[l] = st.build[l] || []); setSea(st.sea || 0, true); }
   $('mapSize').value = S.size; $('mapRes').value = S.res;
   if (resized || !terrain) buildTerrain(); else updateTerrain();
-  select(null); selectStruct(null); cancelDraft(); rebuildAllObjects(); rebuildStructures();
+  setSel([]); cancelDraft(); rebuildAllObjects(); rebuildStructures();
 }
-function undo() { if (!S.undo.length) { toast('Nada para desfazer'); return; } restore(S.undo.pop()); toast('Desfeito'); }
+function timeTravel(from, to, empty, done) {
+  if (drag || leftDown) return;
+  if (!from.length) { toast(empty); return; }
+  to.push(snapshot()); undoTag = null; restore(from.pop()); S.ver++; updateTitle(); toast(done);
+}
+function undo() { timeTravel(S.undo, S.redo, 'Nada para desfazer', 'Desfeito'); }
+function redo() { timeTravel(S.redo, S.undo, 'Nada para refazer', 'Refeito'); }
 
 // ============================================================ tamanho / resolução
 function resample(oldH, oldG, oldRes, newRes) {
@@ -2030,6 +2108,7 @@ async function saveMap() {
     try {
       const r = await zb2.saveMap((data.Name || 'mapa').replace(/[\\/:*?"<>|]/g, '_') + '.json', JSON.stringify(data));
       if (r && r.path) toast('Salvo em ' + r.path + (r.inGame ? ' — já está na pasta do jogo' : ''));
+      if (r && r.path) { markSaved(); checkAfterSave(); }
     } catch (err) { toast('Erro ao salvar: ' + err.message); }
     return;
   }
@@ -2039,6 +2118,7 @@ async function saveMap() {
   if (webDownloads) {
     try {
       await webDownloads.save({ filename, data: json });
+      markSaved();
       toast('Mapa baixado (' + filename + '). O mod instala sozinho na pasta Maps quando você abrir o menu do jogo.');
     } catch (err) {
       if (err && err.code === 'declined') toast('Download cancelado.');
@@ -2055,6 +2135,7 @@ async function saveMap() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('Salvo em Downloads. O mod instala sozinho na pasta Maps quando você abrir o menu do jogo.');
+  markSaved(); checkAfterSave();
 }
 // download pelo claude.ai (versão online). null = não disponível aqui.
 let webDownloads = null;
@@ -2080,7 +2161,7 @@ async function openMap() {
   if (window.zb2) {
     try {
       const r = await zb2.openMap();
-      if (r) { loadMapData(JSON.parse(r.text)); toast('Mapa carregado: ' + r.name); }
+      if (r) { loadMapData(JSON.parse(r.text)); markSaved(); toast('Mapa carregado: ' + r.name); }
     } catch (err) { console.error(err); toast('Arquivo inválido: ' + err.message); }
     return;
   }
@@ -2088,7 +2169,7 @@ async function openMap() {
 }
 $('fileMap').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { loadMapData(JSON.parse(await f.text())); toast('Mapa carregado: ' + f.name); }
+  try { loadMapData(JSON.parse(await f.text())); markSaved(); toast('Mapa carregado: ' + f.name); }
   catch (err) { console.error(err); toast('Arquivo inválido: ' + err.message); }
 };
 function loadMapData(d) {
@@ -2128,7 +2209,7 @@ function loadMapData(d) {
     S.objects.forEach(o => { const y = heightAt(o.x, o.z); if (y !== null) o.y = y; });
   }
   if (d.Version !== 2) { LISTS.forEach(l => S[l] = []); setSea(0, true); }
-  select(null); selectStruct(null); rebuildAllObjects(); rebuildStructures();
+  setSel([]); rebuildAllObjects(); rebuildStructures();
 }
 function shiftAll(dy) {
   pushUndo();
@@ -2138,7 +2219,7 @@ function shiftAll(dy) {
   S.slabs.forEach(t => t.Y = r2(t.Y + dy)); S.roofs.forEach(t => t.Y = r2(t.Y + dy));
   S.spawns.forEach(t => t.Y = r2(t.Y + dy)); S.lakes.forEach(t => t.Level = r2(t.Level + dy));
   updateTerrain(); rebuildStructures();
-  if (S.selected) selBox.setFromObject(S.selected.node);
+  refreshSel();
   toast(`Mapa ${dy > 0 ? 'subiu' : 'desceu'} ${Math.abs(dy)} m`);
 }
 function setSea(v, silent) {
@@ -2156,7 +2237,7 @@ function newMap() {
   pushUndo();
   S.size = +$('mapSize').value; S.res = +$('mapRes').value; S.objects = [];
   LISTS.forEach(l => S[l] = []); cancelDraft();
-  defaultIsland(); buildTerrain(); select(null); selectStruct(null); rebuildAllObjects(); rebuildStructures();
+  defaultIsland(); buildTerrain(); setSel([]); rebuildAllObjects(); rebuildStructures();
   toast('Novo mapa');
 }
 
@@ -2398,9 +2479,805 @@ let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); }
 function showOverlay(msg) { const o = $('overlay'); o.style.display = msg ? 'block' : 'none'; if (msg) o.textContent = msg; }
 
+// ============================================================ seleção (um ou vários, de qualquer tipo)
+//
+// Uma referência é { list, item }: list = 'objects' ou uma das LISTS (ruas, paredes, lajes...).
+const r3 = v => Math.round(v * 1000) / 1000;
+const r4 = v => Math.round(v * 10000) / 10000;
+let sel = [];
+const selGroup = new THREE.Group();
+scene.add(selGroup);
+const inSel = item => sel.some(r => r.item === item);
+const isObj = r => r.list === 'objects';
+
+function setSel(refs) {
+  sel = refs.filter(Boolean);
+  const one = sel.length === 1 ? sel[0] : null;
+  S.selected = one && isObj(one) ? one.item : null;
+  S.selStruct = one && !isObj(one) ? one : null;
+  refreshSel(); renderProps();
+}
+function refBox(ref) {
+  const b = new THREE.Box3(), it = ref.item;
+  if (isObj(ref)) { if (it.node) b.setFromObject(it.node); return b; }
+  if (ref.list === 'roads') {   // as ruas são uma malha só: a caixa sai dos pontos
+    for (let i = 0; i + 1 < it.Points.length; i += 2) {
+      const h = heightAt(it.Points[i], it.Points[i + 1]) || 0;
+      b.expandByPoint(toThree(it.Points[i], h, it.Points[i + 1]));
+    }
+    return b.expandByScalar(it.Width / 2 + (it.Sidewalk || 0));
+  }
+  const n = structNodes.get(it);
+  if (n) b.setFromObject(n);
+  return b;
+}
+function refreshSel() {
+  selGroup.children.forEach(c => c.geometry.dispose());
+  selGroup.clear(); selGroup.position.set(0, 0, 0);
+  const add = b => { if (!b.isEmpty()) selGroup.add(new THREE.Box3Helper(b, 0x3d8bfd)); };
+  if (sel.length <= 200) sel.forEach(r => add(refBox(r)));
+  else { const all = new THREE.Box3(); sel.forEach(r => all.union(refBox(r))); add(all); }
+}
+// O que está sob o mouse: o mais perto entre objetos e construções, e não atrás do terreno
+function pickAny(e) {
+  const ray = rayFromEvent(e), th = terrainHit(ray);
+  raycaster.ray.copy(ray);
+  const far = th ? toThree(th.x, th.y, th.z).distanceTo(raycaster.ray.origin) + 0.3 : Infinity;
+  for (const h of raycaster.intersectObjects([...objectsGroup.children, ...structGroup.children, ...markGroup.children], true)) {
+    if (h.distance > far) break;
+    let n = h.object; while (n && !n.userData.obj && !n.userData.struct) n = n.parent;
+    if (!n) continue;
+    if (n.userData.obj) return { list: 'objects', item: n.userData.obj };
+    const st = n.userData.struct;
+    if (st.list !== 'roads') return { list: st.list, item: st.item };
+    const m = fromThree(h.point); let best = null, bd = Infinity;
+    for (const r of S.roads) { const d = GEO.distToPolyline(m.x, m.z, r.Points); if (d < bd) { bd = d; best = r; } }
+    if (best) return { list: 'roads', item: best };
+  }
+  return null;
+}
+function refCenter(ref) {
+  const it = ref.item;
+  if (isObj(ref)) return { x: it.x, y: it.y, z: it.z };
+  if (!it.Points) return { x: it.X, y: it.Y, z: it.Z };
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i + 1 < it.Points.length; i += 2) {
+    x0 = Math.min(x0, it.Points[i]); x1 = Math.max(x1, it.Points[i]);
+    z0 = Math.min(z0, it.Points[i + 1]); z1 = Math.max(z1, it.Points[i + 1]);
+  }
+  const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+  const y = it.Level !== undefined ? it.Level : it.Base !== null && it.Base !== undefined ? it.Base : (heightAt(x, z) || 0);
+  return { x, y, z };
+}
+function refsCenter(refs) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  refs.forEach(r => { const c = refCenter(r); x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); z0 = Math.min(z0, c.z); z1 = Math.max(z1, c.z); });
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
+}
+function shiftItem(ref, dx, dy, dz) {
+  const it = ref.item;
+  if (isObj(ref)) { it.x += dx; it.y += dy; it.z += dz; return; }
+  if (it.Points) {
+    it.Points = it.Points.map((v, i) => r3(v + (i % 2 ? dz : dx)));
+    if (it.Base !== null && it.Base !== undefined) it.Base = r3(it.Base + dy);
+    if (it.Level !== undefined) it.Level = r3(it.Level + dy);
+  } else { it.X = r4(it.X + dx); it.Y = r4(it.Y + dy); it.Z = r4(it.Z + dz); }
+}
+// giro no sentido do jogo (visto de cima, horário), em volta de c
+function turnItem(ref, deg, c) {
+  const a = deg * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), it = ref.item;
+  const t = (x, z) => [c.x + (x - c.x) * cs + (z - c.z) * sn, c.z - (x - c.x) * sn + (z - c.z) * cs];
+  const spin = v => ((v || 0) + deg + 360) % 360;
+  if (isObj(ref)) { [it.x, it.z] = t(it.x, it.z); it.rot = spin(it.rot); return; }
+  if (it.Points) {
+    const p = [];
+    for (let i = 0; i + 1 < it.Points.length; i += 2) p.push(...t(it.Points[i], it.Points[i + 1]).map(r3));
+    it.Points = p;
+  } else { const q = t(it.X, it.Z); it.X = r4(q[0]); it.Z = r4(q[1]); it.RotY = spin(it.RotY); }
+}
+function redrawRefs(refs) {
+  let roads = false;
+  refs.forEach(r => { if (isObj(r)) syncNode(r.item); else if (r.list === 'roads') roads = true; else drawStruct(r.list, r.item); });
+  if (roads) drawRoads();
+  countBuild(); refreshSel();
+}
+function moveSel(dx, dy, dz, tag) {
+  if (!sel.length) return;
+  pushUndo(tag);
+  sel.forEach(r => shiftItem(r, dx, dy, dz));
+  redrawRefs(sel); renderProps();
+}
+function turnSel(deg) {
+  if (!sel.length) return;
+  pushUndo('turn');
+  const c = refsCenter(sel);
+  sel.forEach(r => turnItem(r, deg, c));
+  redrawRefs(sel); renderProps();
+}
+function deleteSel() {
+  if (!sel.length) return;
+  pushUndo();
+  const dead = new Set(sel.map(r => r.item)), n = sel.length;
+  S.objects.filter(o => dead.has(o)).forEach(o => o.node && objectsGroup.remove(o.node));
+  S.objects = S.objects.filter(o => !dead.has(o));
+  LISTS.forEach(l => S[l] = S[l].filter(it => !dead.has(it)));
+  setSel([]); rebuildStructures();
+  toast(n === 1 ? 'Apagado' : n + ' itens apagados');
+}
+function selectAll() {
+  const refs = S.objects.map(item => ({ list: 'objects', item }));
+  LISTS.forEach(list => S[list].forEach(item => refs.push({ list, item })));
+  setTool('select'); setSel(refs);
+}
+
+// ---------- arrastar o que está selecionado / caixa de seleção
+let drag = null, marquee = null;
+function selectDown(e) {
+  const ref = pickAny(e), multi = e.ctrlKey || e.shiftKey;
+  if (!ref) { if (!multi) setSel([]); marquee = { x: e.clientX, y: e.clientY, multi }; return; }
+  if (multi) { setSel(inSel(ref.item) ? sel.filter(r => r.item !== ref.item) : [...sel, ref]); return; }
+  if (!inSel(ref.item)) setSel([ref]);
+  const hit = surfaceHit(e), y = hit ? hit.y : refCenter(ref).y, p = planePoint(e, y);
+  drag = { cx: e.clientX, cy: e.clientY, y, p, dx: 0, dz: 0, moved: false };
+}
+function dragMove(e) {
+  if (marquee) {
+    const v = view.getBoundingClientRect(), b = $('marquee').style;
+    b.display = 'block';
+    b.left = Math.min(marquee.x, e.clientX) - v.left + 'px'; b.top = Math.min(marquee.y, e.clientY) - v.top + 'px';
+    b.width = Math.abs(e.clientX - marquee.x) + 'px'; b.height = Math.abs(e.clientY - marquee.y) + 'px';
+    return;
+  }
+  if (!drag) return;
+  if (!drag.moved) {
+    if (Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) < 4) return;
+    drag.moved = true; pushUndo();
+    if (S.selected) dragObj = S.selected;   // um objeto só: gruda, empilha e acompanha o chão
+  }
+  if (dragObj || !drag.p) return;
+  const p = planePoint(e, drag.y); if (!p) return;
+  const g = S.grid, dx = g ? Math.round((p.x - drag.p.x) / g) * g : p.x - drag.p.x, dz = g ? Math.round((p.z - drag.p.z) / g) * g : p.z - drag.p.z;
+  if (Math.hypot(dx, dz) > S.size) return;
+  const mx = dx - drag.dx, mz = dz - drag.dz;
+  drag.dx = dx; drag.dz = dz;
+  // durante o arrasto só os desenhos andam; os dados mudam ao soltar
+  sel.forEach(r => { const n = isObj(r) ? r.item.node : structNodes.get(r.item); if (n) { n.position.x += mx; n.position.z -= mz; } });
+  selGroup.position.x += mx; selGroup.position.z -= mz;
+  showMeasure(e, `<b>${fmt(dx)}</b> · <b>${fmt(dz)} m</b>`);
+}
+function dragUp(e) {
+  if (marquee) {
+    const m = marquee; marquee = null; $('marquee').style.display = 'none';
+    const x0 = Math.min(m.x, e.clientX), x1 = Math.max(m.x, e.clientX), y0 = Math.min(m.y, e.clientY), y1 = Math.max(m.y, e.clientY);
+    if (x1 - x0 < 5 && y1 - y0 < 5) return;
+    const v = renderer.domElement.getBoundingClientRect(), found = m.multi ? sel.slice() : [];
+    const test = (list, item) => {
+      if (found.some(r => r.item === item)) return;
+      const c = refCenter({ list, item }), q = toThree(c.x, c.y, c.z).project(camera);
+      if (q.z > 1) return;
+      const x = v.left + (q.x + 1) / 2 * v.width, y = v.top + (1 - q.y) / 2 * v.height;
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) found.push({ list, item });
+    };
+    S.objects.forEach(o => test('objects', o)); LISTS.forEach(l => S[l].forEach(it => test(l, it)));
+    setSel(found);
+    toast(found.length ? found.length + ' itens selecionados' : 'Nada dentro da caixa');
+    return;
+  }
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.moved) return;
+  showMeasure(e, null);
+  if (!dragObj) { sel.forEach(r => shiftItem(r, d.dx, 0, d.dz)); redrawRefs(sel); }
+  renderProps();
+}
+
+// ---------- painel do item selecionado
+const KIND = { objects: 'Objeto', roads: 'Rua', walls: 'Parede', slabs: 'Bloco / laje', roofs: 'Telhado', spawns: 'Nascimento', lakes: 'Lago' };
+const PROPS = {
+  objects: [['x', 'X'], ['z', 'Z'], ['y', 'Altura'], ['rot', 'Giro'], ['scale', 'Escala', 0.05]],
+  roads: [['Width', 'Largura', 1], ['Sidewalk', 'Calçada', 0]],
+  walls: [['Height', 'Altura', 0.1], ['Thick', 'Espessura', 0.05], ['Base', 'Base']],
+  slabs: [['X', 'X'], ['Z', 'Z'], ['Y', 'Topo'], ['W', 'Largura', 0.05], ['D', 'Compr.', 0.05], ['Thick', 'Espessura', 0.05], ['RotY', 'Giro']],
+  roofs: [['X', 'X'], ['Z', 'Z'], ['Y', 'Base'], ['W', 'Largura', 0.5], ['D', 'Compr.', 0.5], ['Height', 'Altura', 0.1], ['RotY', 'Giro']],
+  spawns: [['X', 'X'], ['Z', 'Z'], ['Y', 'Altura'], ['RotY', 'Giro']],
+  lakes: [['Level', 'Nível']],
+};
+function renderProps() {
+  const sec = $('propsSec'), el = $('props');
+  sec.style.display = sel.length ? '' : 'none';
+  el.innerHTML = '';
+  if (!sel.length) return;
+  const one = sel.length === 1 ? sel[0] : null;
+  if (one) {
+    const model = isObj(one) && S.itemsByKey[itemKey(one.item.type, one.item.id)];
+    $('propsTitle').textContent = model ? model.name : one.list === 'walls' && one.item.Kind === 'mureta' ? 'Mureta' : KIND[one.list];
+    PROPS[one.list].forEach(([key, name, min]) => {
+      const row = document.createElement('div'); row.className = 'row';
+      const lab = document.createElement('label'); lab.textContent = name;
+      const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.dataset.prop = key;
+      const v = one.item[key];
+      inp.value = v === null || v === undefined ? '' : String(r3(v)).replace('.', ',');
+      if (key === 'Base') inp.placeholder = 'segue o chão';
+      inp.onchange = () => {
+        const txt = inp.value.trim().replace(',', '.'), n = parseFloat(txt);
+        if (key === 'Base' && !txt) { pushUndo(); one.item.Base = null; redrawRefs([one]); return; }
+        if (!isFinite(n) || (min !== undefined && n < min)) { toast(min !== undefined ? `O menor valor de ${name} é ${String(min).replace('.', ',')}` : 'Digite um número'); renderProps(); return; }
+        pushUndo(); one.item[key] = n; redrawRefs([one]);
+      };
+      row.append(lab, inp); el.appendChild(row);
+    });
+  } else {
+    const n = {}; sel.forEach(r => n[KIND[r.list]] = (n[KIND[r.list]] || 0) + 1);
+    $('propsTitle').textContent = sel.length + ' itens';
+    const h = document.createElement('div'); h.className = 'hint'; h.style.marginBottom = '6px';
+    h.textContent = Object.entries(n).map(([k, v]) => v + ' × ' + k.toLowerCase()).join(', ');
+    el.appendChild(h);
+  }
+  const btns = document.createElement('div'); btns.className = 'btns';
+  const btn = (txt, title, fn) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = txt; b.title = title; b.onclick = fn; btns.appendChild(b); };
+  btn('Duplicar', 'Ctrl+D', duplicateSel);
+  btn('Girar 90°', 'R', () => turnSel(90));
+  btn('▲ Subir', 'Page Up', () => moveSel(0, nudge(), 0, 'up'));
+  btn('▼ Descer', 'Page Down', () => moveSel(0, -nudge(), 0, 'up'));
+  if (sel.some(isObj)) btn('Pôr no chão', 'Encosta os objetos no terreno', () => {
+    pushUndo(); sel.filter(isObj).forEach(r => { const h = heightAt(r.item.x, r.item.z); if (h !== null) r.item.y = h; }); redrawRefs(sel); renderProps();
+  });
+  btn('Guardar modelo', 'Guarda a seleção em "Meus modelos" para usar de novo', savePrefab);
+  btn('Apagar', 'Del', deleteSel);
+  el.appendChild(btns);
+  const paintable = sel.filter(r => ['walls', 'slabs', 'roofs'].includes(r.list));
+  if (paintable.length) {
+    const p = document.createElement('div'); p.className = 'palette swatches';
+    [0, 5, 11, 10, 9, 8, 2, 1, 4, 13, 14, 12, 15, 3].filter(i => S.palette[i]).forEach(i => {
+      const b = document.createElement('button');
+      b.className = 'sw' + (paintable.every(r => r.item.Color === i) ? ' on' : ''); b.title = GROUND_NAMES[i] || 'Cor ' + i;
+      b.innerHTML = `<i style="background:${S.palette[i]}"></i>`;
+      b.onclick = () => { pushUndo(); paintable.forEach(r => r.item.Color = i); redrawRefs(paintable); renderProps(); };
+      p.appendChild(b);
+    });
+    el.appendChild(p);
+  }
+}
+const nudge = () => keys.shift ? 0.05 : (S.grid || 0.25);
+
+// ============================================================ copiar, colar e meus modelos (carimbo)
+let clip = null, stamp = null, prefabs = [];
+const stampGroup = new THREE.Group(); scene.add(stampGroup);
+const bare = r => { const it = Object.assign({}, r.item); delete it.node; return { list: r.list, item: deep(it) }; };
+function pack(refs) {
+  const c = refsCenter(refs), g = heightAt(c.x, c.z);
+  // apoio: o terreno embaixo; se tudo estiver bem acima dele (ex.: em cima de uma laje), a parte mais baixa
+  let low = Infinity;
+  refs.forEach(r => { const b = refBox(r); if (!b.isEmpty()) low = Math.min(low, b.min.y); });
+  return { data: refs.map(bare), x: c.x, z: c.z, y: g === null || low > g + 1 ? low : g };
+}
+function copySel() {
+  if (!sel.length) { toast('Selecione algo para copiar'); return false; }
+  clip = pack(sel);
+  try { localStorage.setItem('zb2-clip', JSON.stringify(clip)); } catch (e) {}   // vale em outra aba / outro mapa
+  toast(sel.length === 1 ? 'Copiado' : sel.length + ' itens copiados');
+  return true;
+}
+function paste() {
+  try { clip = JSON.parse(localStorage.getItem('zb2-clip')) || clip; } catch (e) {}
+  if (!clip) { toast('Nada copiado ainda (Ctrl+C)'); return; }
+  startStamp(clip);
+}
+function duplicateSel() { if (sel.length) startStamp(pack(sel)); }
+function startStamp(p) {
+  setTool('stamp');
+  stamp = deep(p);
+  drawStamp();
+  toast('Clique onde colocar · R gira · Esc termina');
+}
+function clearStamp() { stamp = null; stampGroup.clear(); stampGroup.visible = false; }
+function drawStamp() {
+  stampGroup.clear();
+  const tris = [], roads = stamp.data.filter(r => r.list === 'roads').map(r => r.item);
+  if (roads.length) GEO.roadNetwork(tris, roads, geoH, S.sea);
+  stamp.data.forEach(r => {
+    if (isObj(r)) { const n = makeVisual(r.item, stampGroup); n.position.copy(toThree(r.item.x, r.item.y, r.item.z)); n.rotation.y = -r.item.rot * Math.PI / 180; n.scale.setScalar(r.item.scale); }
+    else if (r.list === 'walls' || r.list === 'slabs' || r.list === 'roofs') tris.push(...structTris(r.list, r.item));
+  });
+  if (tris.length) { const m = trisToMesh(tris); m.material = previewMat; stampGroup.add(m); }
+}
+function stampHover(e) {
+  const h = stamp && surfaceHit(e);
+  stampGroup.visible = !!h; stamp && (stamp.at = null);
+  if (!h) return;
+  const p = snapGrid(h), g = h.onStruct || h.onObj ? h.y : heightAt(p.x, p.z);
+  stamp.at = { x: p.x - stamp.x, y: (g === null ? h.y : g) - stamp.y, z: p.z - stamp.z };
+  stampGroup.position.set(stamp.at.x, stamp.at.y, -stamp.at.z);
+}
+function insertRefs(data) {
+  const refs = data.map(bare);
+  refs.forEach(r => { if (isObj(r)) r.item.node = null; S[r.list].push(r.item); });
+  redrawRefs(refs);
+  $('stObjects').textContent = S.objects.length;
+  return refs;
+}
+function placeStamp(e) {
+  stampHover(e);
+  if (!stamp || !stamp.at) return;
+  pushUndo();
+  const data = stamp.data.map(bare);
+  data.forEach(r => shiftItem(r, stamp.at.x, stamp.at.y, stamp.at.z));
+  insertRefs(data);
+}
+function turnStamp(deg) { stamp.data.forEach(r => turnItem(r, deg, stamp)); drawStamp(); }
+
+async function loadPrefabs() { prefabs = (await IDB.get('prefabs')) || []; renderPrefabs(); }
+function savePrefab() {
+  if (!sel.length) return;
+  const name = prompt('Nome do modelo:', 'Modelo ' + (prefabs.length + 1));
+  if (!name) return;
+  prefabs.push(Object.assign({ name: name.trim() || 'Modelo' }, pack(sel)));
+  IDB.set('prefabs', prefabs); renderPrefabs();
+  toast('Guardado em Meus modelos');
+}
+function renderPrefabs() {
+  const el = $('prefabs'); el.innerHTML = '';
+  $('prefabSec').style.display = prefabs.length ? '' : 'none';
+  prefabs.forEach((p, i) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left';
+    b.textContent = `${p.name} (${p.data.length})`; b.onclick = () => startStamp(p);
+    const x = document.createElement('button'); x.className = 'btn'; x.textContent = '✕'; x.title = 'Apagar este modelo';
+    x.onclick = () => { if (confirm(`Apagar o modelo "${p.name}"?`)) { prefabs.splice(i, 1); IDB.set('prefabs', prefabs); renderPrefabs(); } };
+    row.append(b, x); el.appendChild(row);
+  });
+}
+
+// ============================================================ construção rápida: bloco, escada, casa, porta/janela
+// Tudo vira paredes, lajes e telhados comuns do formato do mapa: o mod não precisa mudar.
+const RECT_TOOLS = ['slab', 'roof', 'block', 'house'];
+const STEP_H = 0.15;          // o personagem sobe até ~0,17 m sem pular
+const HOUSE_T = 0.25;
+let rectOnTop = false;        // o retângulo começou em cima de uma construção/objeto?
+const numField = id => { const n = parseFloat(String($(id).value).replace(',', '.')); return isFinite(n) ? n : null; };
+function groundRange(r) {
+  let lo = Infinity, hi = -Infinity;
+  const nx = Math.max(1, Math.ceil((r.x1 - r.x0) / 1)), nz = Math.max(1, Math.ceil((r.z1 - r.z0) / 1));
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+    const h = heightAt(r.x0 + (r.x1 - r.x0) * i / nx, r.z0 + (r.z1 - r.z0) * j / nz);
+    if (h !== null) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  }
+  return isFinite(lo) ? { lo, hi } : { lo: 0, hi: 0 };
+}
+function blockPieces(r) {
+  const y = rectPlaneY, bottom = rectOnTop ? y : Math.min(y, groundRange(r).lo) - 0.3, top = y + +$('blockH').value;
+  return { slabs: [{ X: r3((r.x0 + r.x1) / 2), Z: r3((r.z0 + r.z1) / 2), W: r3(r.x1 - r.x0), D: r3(r.z1 - r.z0), RotY: 0, Y: r3(top), Thick: r3(top - bottom), Color: buildColor.block }] };
+}
+const alongRot = (dx, dz) => (Math.atan2(-dz, dx) * 180 / Math.PI + 360) % 360;   // giro que põe o eixo X local em (dx, dz)
+// parede reta de a até b com aberturas { c: centro (m a partir de a), w, h, sill }
+function wallWithOpenings(out, a, b, holes, w) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+  const at = t => [r3(a[0] + dx * t), r3(a[1] + dz * t)];
+  let t0 = 0;
+  const wall = (p, q) => { if (q - p > 0.02) out.walls.push(Object.assign({}, w, { Points: [...at(p), ...at(q)] })); };
+  holes.slice().sort((p, q) => p.c - q.c).forEach(h => { wall(t0, h.c - h.w / 2); t0 = h.c + h.w / 2; out.slabs.push(...holeSlabs(at(h.c), dx, dz, h, w)); });
+  wall(t0, L);
+}
+// verga (em cima) e peitoril (embaixo) de uma abertura
+function holeSlabs(c, dx, dz, h, w) {
+  const g = heightAt(c[0], c[1]), base = w.Base === null || w.Base === undefined ? (g || 0) : w.Base, out = [];
+  const s = (y0, y1) => ({ X: c[0], Z: c[1], W: r3(h.w), D: w.Thick, RotY: r3(alongRot(dx, dz)), Y: r3(y1), Thick: r3(y1 - y0), Color: w.Color });
+  if (w.Height - h.sill - h.h > 0.05) out.push(s(base + h.sill + h.h, base + w.Height));
+  if (h.sill > 0.05) out.push(s(Math.min(base, g === null ? base : g) - 0.4, base + h.sill));
+  return out;
+}
+function housePieces(r) {
+  const t = HOUSE_T, H = +$('houseH').value, base = r3(rectOnTop ? rectPlaneY : Math.max(rectPlaneY, groundRange(r).hi)), win = $('houseWin').checked, roofK = $('houseRoof').value;
+  const { x0, x1, z0, z1 } = r, out = { walls: [], slabs: [], roofs: [] }, w = { Kind: 'parede', Height: H, Thick: t, Color: buildColor.house, Base: base };
+  // norte/sul de ponta a ponta e leste/oeste encaixadas entre elas: nenhuma face fica por cima da outra
+  const sides = [
+    { a: [x0, z0 + t / 2], b: [x1, z0 + t / 2], n: [0, -1] }, { a: [x0, z1 - t / 2], b: [x1, z1 - t / 2], n: [0, 1] },
+    { a: [x0 + t / 2, z0 + t], b: [x0 + t / 2, z1 - t], n: [-1, 0] }, { a: [x1 - t / 2, z0 + t], b: [x1 - t / 2, z1 - t], n: [1, 0] }];
+  // a porta fica no lado virado para a câmera
+  const cp = fromThree(cam.pos), vx = cp.x - (x0 + x1) / 2, vz = cp.z - (z0 + z1) / 2;
+  const front = sides.reduce((p, q) => q.n[0] * vx + q.n[1] * vz > p.n[0] * vx + p.n[1] * vz ? q : p);
+  sides.forEach(s => {
+    const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), holes = [], W = { w: 1.2, h: 1.1, sill: 1 };
+    if (s === front) { holes.push({ c: L / 2, w: 1.6, h: 2.35, sill: 0 }); if (win && L >= 7) holes.push({ c: L / 5, ...W }, { c: L * 4 / 5, ...W }); }
+    else if (win && L >= 2.5) { const n = Math.max(1, Math.floor(L / 4)); for (let i = 0; i < n; i++) holes.push({ c: L * (i + 0.5) / n, ...W }); }
+    wallWithOpenings(out, s.a, s.b, holes, w);
+  });
+  const X = r3((x0 + x1) / 2), Z = r3((z0 + z1) / 2), slab = (grow, Y, Thick, Color) => out.slabs.push({ X, Z, W: r3(x1 - x0 + grow * 2), D: r3(z1 - z0 + grow * 2), RotY: 0, Y: r3(Y), Thick, Color });
+  slab(-t, base + 0.06, 0.4, 8);
+  if (roofK === 'flat') slab(0.2, base + H + 0.25, 0.25, buildColor.roof);
+  else if (roofK === 'gable') {
+    const W = x1 - x0, D = z1 - z0, rot = W > D ? 90 : 0, m = Math.min(W, D);
+    out.roofs.push({ X, Z, W: r3(m), D: r3(Math.max(W, D)), RotY: rot, Y: r3(base + H), Height: r3(Math.max(1, m * 0.35)), Color: buildColor.roof, EndColor: buildColor.house });
+  }
+  return out;
+}
+const rectPieces = r => S.tool === 'block' ? blockPieces(r) : housePieces(r);
+const rectMin = () => S.tool === 'house' ? 3.5 : 0.25;
+function piecesTris(p) {
+  const t = [];
+  ['walls', 'slabs', 'roofs'].forEach(l => (p[l] || []).forEach(it => t.push(...structTris(l, it))));
+  return t;
+}
+function addPieces(p) {
+  pushUndo();
+  const refs = [];
+  ['walls', 'slabs', 'roofs'].forEach(list => (p[list] || []).forEach(item => { S[list].push(item); refs.push({ list, item }); }));
+  redrawRefs(refs);
+}
+
+// ---------- escada: arraste de baixo até a parte de cima
+let stairFrom = null;
+function topAt(x, z) {   // superfície mais alta neste ponto (construções e terreno)
+  const g = heightAt(x, z); let y = g === null ? -Infinity : g;
+  raycaster.ray.origin.copy(toThree(x, 500, z)); raycaster.ray.direction.set(0, -1, 0);
+  const h = raycaster.intersectObjects(structGroup.children, true)[0];
+  return h ? Math.max(y, h.point.y) : y;
+}
+function stairPoint(e) {
+  const h = surfaceHit(e); if (!h) return null;
+  // na lateral de um bloco: vale o topo dele
+  const y = h.onStruct && h.onStruct.list === 'slabs' ? h.onStruct.item.Y : h.y;
+  let p = snapGrid({ x: h.x, y, z: h.z });
+  if (stairFrom) {   // quase reta: endireita sozinha; com Shift, de 15 em 15 graus
+    const L = Math.hypot(p.x - stairFrom.x, p.z - stairFrom.z), ang = Math.atan2(p.z - stairFrom.z, p.x - stairFrom.x), q = e.shiftKey ? Math.PI / 12 : Math.PI / 2, a = Math.round(ang / q) * q;
+    if (e.shiftKey || Math.abs(ang - a) < 0.09) p = { x: stairFrom.x + Math.cos(a) * L, z: stairFrom.z + Math.sin(a) * L };
+  }
+  return { x: p.x, y, z: p.z };
+}
+function stairPieces(a, b) {
+  const manual = numField('stairH');
+  let H = manual !== null ? manual : b.y - a.y, L = Math.hypot(b.x - a.x, b.z - a.z);
+  if (L < 0.5) return { msg: 'arraste até a parte de cima' };
+  if (Math.abs(H) < 0.1) return { msg: 'solte em cima de algo mais alto, ou digite a Altura' };
+  if (H < 0) { const t = a; a = b; b = t; H = -H; }
+  const dx = (b.x - a.x) / L, dz = (b.z - a.z) / L;
+  if (manual === null) {   // para na borda da plataforma, sem entrar nela
+    let lo = 0, hi = L;
+    for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (topAt(a.x + dx * m, a.z + dz * m) > a.y + H - 0.05) hi = m; else lo = m; }
+    L = hi;
+  }
+  const n = Math.ceil(H / STEP_H), d = L / n, w = +$('stairW').value, slabs = [];
+  const base = Math.min(a.y, groundRange({ x0: Math.min(a.x, a.x + dx * L), x1: Math.max(a.x, a.x + dx * L), z0: Math.min(a.z, a.z + dz * L), z1: Math.max(a.z, a.z + dz * L) }).lo) - 0.3;
+  for (let i = 0; i < n; i++) {
+    const t = d * (i + 0.5), Y = a.y + H * (i + 1) / n - (i === n - 1 ? 0.01 : 0);
+    slabs.push({ X: r4(a.x + dx * t), Z: r4(a.z + dz * t), W: r4(d), D: r3(w), RotY: r3(alongRot(dx, dz)), Y: r4(Y), Thick: r4(Y - base), Color: buildColor.stairs });
+  }
+  return { slabs, n, H, L, steep: d < 0.2 };
+}
+
+// ---------- porta / janela: recorta uma parede pronta
+function openingAt(e) {
+  const h = surfaceHit(e);
+  if (!h || !h.onStruct || h.onStruct.list !== 'walls') return null;
+  const w = h.onStruct.item, p = w.Points, hole = { w: +$('openW').value, h: +$('openH').value, sill: +$('openSill').value };
+  let best = null, bd = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); if (L < 1e-3) continue;
+    const dx = (p[i + 2] - p[i]) / L, dz = (p[i + 3] - p[i + 1]) / L;
+    const t = Math.max(0, Math.min(L, (h.x - p[i]) * dx + (h.z - p[i + 1]) * dz)), d = Math.hypot(p[i] + dx * t - h.x, p[i + 1] + dz * t - h.z);
+    if (d < bd) { bd = d; best = { i, L, dx, dz, t }; }
+  }
+  if (!best) return null;
+  if (best.L < hole.w + 0.2) return { msg: 'parede curta demais para esta abertura' };
+  if (hole.h + hole.sill > w.Height + 0.01 && hole.sill > 0) return { msg: 'a janela passa do topo da parede' };
+  let t = best.t;
+  if (Math.abs(t - best.L / 2) < 0.4) t = best.L / 2;   // gruda no meio
+  t = Math.max(hole.w / 2 + 0.1, Math.min(best.L - hole.w / 2 - 0.1, t));
+  return { w, hole, i: best.i, dx: best.dx, dz: best.dz, t, L: best.L, c: [r3(p[best.i] + best.dx * t), r3(p[best.i + 1] + best.dz * t)] };
+}
+function openingTris(o) {
+  const g = heightAt(o.c[0], o.c[1]), base = o.w.Base === null || o.w.Base === undefined ? g || 0 : o.w.Base, t = [];
+  GEO.slab(t, { X: o.c[0], Z: o.c[1], W: o.hole.w, D: o.w.Thick + 0.1, RotY: alongRot(o.dx, o.dz), Y: base + o.hole.sill + o.hole.h, Thick: o.hole.h, Color: 15 });
+  return t;
+}
+function cutOpening(o) {
+  pushUndo();
+  const w = o.w, P = []; for (let i = 0; i + 1 < w.Points.length; i += 2) P.push([w.Points[i], w.Points[i + 1]]);
+  const k = o.i / 2, at = t => [r3(P[k][0] + o.dx * t), r3(P[k][1] + o.dz * t)];
+  const q1 = at(o.t - o.hole.w / 2), q2 = at(o.t + o.hole.w / 2), n = P.length;
+  const loop = n > 2 && Math.hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 0.05;
+  const parts = loop ? [[q2, ...P.slice(k + 1), ...P.slice(1, k + 1), q1]] : [[...P.slice(0, k + 1), q1], [q2, ...P.slice(k + 1)]];
+  S.walls.splice(S.walls.indexOf(w), 1, ...parts.map(p => Object.assign({}, w, { Points: p.flat() })));
+  S.slabs.push(...holeSlabs(o.c, o.dx, o.dz, o.hole, w));
+  rebuildStructures();
+}
+$('openKind').onchange = () => {
+  const [w, h, s] = $('openKind').value.split(',');
+  [['openW', w], ['openH', h], ['openSill', s]].forEach(([id, v]) => { $(id).value = v; $(id).dispatchEvent(new Event('input')); });
+};
+
+// prévia das ferramentas novas (retorna { cur, label, tris })
+function quickHover(e) {
+  if (S.tool === 'stairs') {
+    const p = stairPoint(e); if (!p) return {};
+    if (!stairFrom) return { cur: p, label: 'arraste de baixo até em cima' };
+    const s = stairPieces(stairFrom, p);
+    return { cur: p, tris: s.slabs && piecesTris(s), label: s.msg || `<b>${s.n} degraus</b> · sobe ${fmt(s.H)} m` + (s.steep ? ' · íngreme: comece mais longe' : '') };
+  }
+  if (S.tool === 'opening') {
+    const o = openingAt(e);
+    return !o ? { label: 'aponte para uma parede' } : o.msg ? { label: o.msg } : { tris: openingTris(o), label: `<b>clique</b> para abrir · ${fmt(o.t)} m / ${fmt(o.L - o.t)} m` };
+  }
+  // bloco e casa
+  if (rectStart) {
+    const b = planePoint(e, rectPlaneY); if (!b) return {};
+    const cur = snapWallPoint(b); cur.y = rectPlaneY;
+    const r = rectFrom(rectStart, cur), W = r.x1 - r.x0, D = r.z1 - r.z0, ok = W >= rectMin() && D >= rectMin();
+    return { cur, tris: ok && piecesTris(rectPieces(r)), label: `<b>${fmt(W)} × ${fmt(D)} m</b>` + (ok ? '' : S.tool === 'house' ? ' · mínimo 3,5 × 3,5 m' : '') };
+  }
+  const sp = surfaceHit(e);
+  return sp ? { cur: snapWallPoint(sp), label: 'arraste um retângulo' } : {};
+}
+
+// ============================================================ câmera: ir até algo, vista de cima, noite
+function focusAt(p, size) {
+  const d = Math.max(8, (size || 4) * 1.6);
+  cam.pitch = -0.65;
+  const v = toThree(p.x, p.y, p.z);
+  cam.pos.set(v.x - Math.sin(cam.yaw) * Math.cos(cam.pitch) * d, v.y - Math.sin(cam.pitch) * d, v.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * d);
+}
+function focusSel() {
+  if (!sel.length) { toast('Selecione algo para a câmera ir até lá'); return; }
+  const b = new THREE.Box3(); sel.forEach(r => b.union(refBox(r)));
+  if (b.isEmpty()) return;
+  focusAt(fromThree(b.getCenter(new THREE.Vector3())), b.getSize(new THREE.Vector3()).length());
+}
+let beforeTop = null;
+function topView() {
+  if (beforeTop) { cam.pos.copy(beforeTop.pos); cam.yaw = beforeTop.yaw; cam.pitch = beforeTop.pitch; beforeTop = null; }
+  else { beforeTop = { pos: cam.pos.clone(), yaw: cam.yaw, pitch: cam.pitch }; cam.pos.y = Math.max(cam.pos.y, 90); cam.yaw = 0; cam.pitch = -1.5; }
+  $('btnTop').classList.toggle('on', !!beforeTop);
+}
+const lamp = new THREE.SpotLight(0xffe2b0, 0, 55, 1.0, 0.6, 1.2);
+scene.add(lamp, lamp.target);
+let night = false;
+function toggleNight() {
+  night = !night;
+  hemi.intensity = night ? 0.12 : 0.75; sun.intensity = night ? 0 : 0.9; lamp.intensity = night ? 0.8 : 0;
+  scene.background.set(night ? 0x07090f : 0x9cc7e8); scene.fog.color.copy(scene.background);
+  $('btnNight').classList.toggle('on', night);
+}
+
+// ============================================================ salvamento automático
+let savedVer = 0, autoVer = 0, oldAuto = null;
+const markSaved = () => { savedVer = S.ver; updateTitle(); };
+function updateTitle() { document.title = (S.ver !== savedVer ? '● ' : '') + ($('mapName').value || 'Meu Mapa') + ' — ZB2 Map Editor'; }
+async function autosave() {
+  if (S.ver === autoVer || leftDown || drag || oldAuto) return;
+  autoVer = S.ver;
+  await IDB.set('autosave', { at: Date.now(), data: buildMapData() });
+  $('stAuto').textContent = 'guardado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+setInterval(autosave, 10000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
+if (!window.zb2) window.addEventListener('beforeunload', e => { if (S.ver !== savedVer) { autosave(); e.preventDefault(); e.returnValue = ''; } });
+function closeRestore() { $('restore').hidden = true; oldAuto = null; }
+async function offerRestore() {
+  const a = await IDB.get('autosave');
+  if (!a || !a.data) return;
+  oldAuto = a;   // enquanto a pergunta estiver aberta, a cópia antiga não é trocada
+  $('restoreText').textContent = `Continuar "${a.data.Name}" de ${new Date(a.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}?`;
+  $('restore').hidden = false;
+}
+$('restoreYes').onclick = () => { const a = oldAuto; closeRestore(); loadMapData(a.data); toast('Mapa recuperado'); };
+$('restoreNo').onclick = closeRestore;
+
+// ============================================================ verificador do mapa
+//
+// Procura o que só aparece jogando: faces no mesmo plano (piscam de dia ou riscam sob a lanterna à noite),
+// blocos de 96 m com vértices demais, nascimentos ruins e objetos fora do lugar.
+const CK = (() => {
+  const KEY = ['y1', 'y0', 'a1', 'a0', 'b1', 'b0'], SG = [1, -1, 1, -1, 1, -1];
+  function boxes() {
+    const B = [];
+    const add = (ref, X, Z, rot, W, D, y0, y1, col) => {
+      const a = rot * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
+      B.push({ i: B.length, ref, cx: X, cz: Z, u: [c, -n], v: [n, c], a0: -W / 2, a1: W / 2, b0: -D / 2, b1: D / 2, y0, y1, col });
+    };
+    S.slabs.forEach(s => add({ list: 'slabs', item: s }, s.X, s.Z, s.RotY || 0, s.W, s.D, s.Y - (s.Thick || 0.3), s.Y, s.Color === undefined ? 5 : s.Color));
+    S.walls.forEach(w => {
+      if (w.Base === null || w.Base === undefined) return;
+      for (let i = 0; i + 3 < w.Points.length; i += 2) {
+        const [ax, az, bx, bz] = w.Points.slice(i, i + 4), L = Math.hypot(bx - ax, bz - az); if (L < 0.01) continue;
+        const lo = Math.min(w.Base, heightAt(ax, az) ?? w.Base, heightAt(bx, bz) ?? w.Base) - 0.4;
+        add({ list: 'walls', item: w }, (ax + bx) / 2, (az + bz) / 2, alongRot((bx - ax) / L, (bz - az) / L), L, w.Thick || 0.25, lo, w.Base + (w.Height || 1), w.Color === undefined ? 9 : w.Color);
+      }
+    });
+    return B;
+  }
+  const normals = b => [[0, 1, 0], [0, -1, 0], [b.u[0], 0, b.u[1]], [-b.u[0], 0, -b.u[1]], [b.v[0], 0, b.v[1]], [-b.v[0], 0, -b.v[1]]];
+  const local = (b, x, z) => { const p = x - b.cx, q = z - b.cz; return [p * b.u[0] + q * b.u[1], p * b.v[0] + q * b.v[1]]; };
+  const world = (b, a, c) => [b.cx + a * b.u[0] + c * b.v[0], b.cz + a * b.u[1] + c * b.v[1]];
+  const inside = (b, x, y, z) => { if (y < b.y0 || y > b.y1) return false; const [l, m] = local(b, x, z); return l >= b.a0 && l <= b.a1 && m >= b.b0 && m <= b.b1; };
+  const offset = (b, k) => { const n = normals(b)[k]; return k < 2 ? (k ? -b.y0 : b.y1) : n[0] * b.cx + n[2] * b.cz + [0, 0, b.a1, -b.a0, b.b1, -b.b0][k]; };
+  const range = (b, t) => {
+    const o = t[0] * b.cx + t[1] * b.cz, x = t[0] * b.u[0] + t[1] * b.u[1], y = t[0] * b.v[0] + t[1] * b.v[1];
+    const q = [b.a0 * x, b.a1 * x], w = [b.b0 * y, b.b1 * y];
+    return [o + Math.min(...q) + Math.min(...w), o + Math.max(...q) + Math.max(...w)];
+  };
+  function grid(B) {
+    const g = new Map();
+    B.forEach(b => {
+      const c = [[b.a0, b.b0], [b.a0, b.b1], [b.a1, b.b0], [b.a1, b.b1]].map(q => world(b, ...q)), xs = c.map(q => q[0]), zs = c.map(q => q[1]);
+      b.x0 = Math.min(...xs) - 0.1; b.x1 = Math.max(...xs) + 0.1; b.z0 = Math.min(...zs) - 0.1; b.z1 = Math.max(...zs) + 0.1;
+      for (let i = Math.floor(b.x0 / 4); i <= Math.floor(b.x1 / 4); i++) for (let j = Math.floor(b.z0 / 4); j <= Math.floor(b.z1 / 4); j++) {
+        const k = i * 10000 + j; if (!g.has(k)) g.set(k, []); g.get(k).push(b);
+      }
+    });
+    return { g, at: (x, z) => g.get(Math.floor(x / 4) * 10000 + Math.floor(z / 4)) || [] };
+  }
+  function overlaps(B) {
+    const { g, at } = grid(B), out = [], seen = new Set();
+    const visible = (x, y, z) => { const h = heightAt(x, z); return !(h !== null && h > y) && !at(x, z).some(b => inside(b, x, y, z)); };
+    for (const L of g.values()) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const A = L[i], C = L[j];
+      if (A.ref.item === C.ref.item || A.y0 > C.y1 + 0.05 || C.y0 > A.y1 + 0.05 || A.x0 > C.x1 || C.x0 > A.x1 || A.z0 > C.z1 || C.z0 > A.z1) continue;
+      const id = A.i * 100000 + C.i; if (seen.has(id)) continue; seen.add(id);
+      const na = normals(A), nc = normals(C), eps = A.col === C.col ? 0.003 : 0.018;
+      for (let k = 0; k < 6; k++) for (let m = k < 2 ? k : 2; m < (k < 2 ? k + 1 : 6); m++) {
+        const n = na[k], q = nc[m];
+        if (n[0] * q[0] + n[1] * q[1] + n[2] * q[2] < 0.99999) continue;
+        const dd = offset(A, k) - offset(C, m); if (Math.abs(dd) > eps) continue;
+        let hit = 0, ex = null, cell = 0;
+        if (k < 2) {
+          const s = (A.a1 - A.a0) * (A.b1 - A.b0) < (C.a1 - C.a0) * (C.b1 - C.b0) ? A : C, o = s === A ? C : A;
+          const nx = Math.min(60, Math.max(4, Math.ceil((s.a1 - s.a0) / 0.2))), nz = Math.min(60, Math.max(4, Math.ceil((s.b1 - s.b0) / 0.2)));
+          cell = (s.a1 - s.a0) * (s.b1 - s.b0) / nx / nz;
+          for (let p = 0; p < nx; p++) for (let r = 0; r < nz; r++) {
+            const [x, z] = world(s, s.a0 + (s.a1 - s.a0) * (p + 0.5) / nx, s.b0 + (s.b1 - s.b0) * (r + 0.5) / nz), [l, w] = local(o, x, z);
+            if (l < o.a0 || l > o.a1 || w < o.b0 || w > o.b1) continue;
+            const y = k ? Math.min(A.y0, C.y0) - 0.01 : Math.max(A.y1, C.y1) + 0.01;
+            if (visible(x, y, z)) { hit++; ex = [x, y, z]; }
+          }
+        } else {
+          const t = [-n[2], n[0]], ra = range(A, t), rc = range(C, t), t0 = Math.max(ra[0], rc[0]), t1 = Math.min(ra[1], rc[1]), y0 = Math.max(A.y0, C.y0), y1 = Math.min(A.y1, C.y1);
+          if (t1 - t0 < 0.01 || y1 - y0 < 0.01) continue;
+          const o = Math.max(offset(A, k), offset(C, m)) + 0.01, nx = Math.min(60, Math.max(4, Math.ceil((t1 - t0) / 0.2))), ny = Math.min(30, Math.max(4, Math.ceil((y1 - y0) / 0.2)));
+          cell = (t1 - t0) * (y1 - y0) / nx / ny;
+          for (let p = 0; p < nx; p++) for (let r = 0; r < ny; r++) {
+            const s = t0 + (t1 - t0) * (p + 0.5) / nx, y = y0 + (y1 - y0) * (r + 0.5) / ny, x = n[0] * o + t[0] * s, z = n[2] * o + t[1] * s;
+            if (visible(x, y, z)) { hit++; ex = [x, y, z]; }
+          }
+        }
+        if (hit * cell > 0.0004) out.push({ A, C, k, m, dd, ex });
+      }
+    }
+    return out;
+  }
+  // topo de laje exatamente na altura do terreno plano
+  function onTerrain(B) {
+    const out = [];
+    for (const b of B) {
+      if (b.ref.list !== 'slabs') continue;
+      const nx = Math.min(40, Math.max(2, Math.ceil((b.a1 - b.a0) / 0.5))), nz = Math.min(40, Math.max(2, Math.ceil((b.b1 - b.b0) / 0.5)));
+      search: for (let p = 0; p < nx; p++) for (let q = 0; q < nz; q++) {
+        const [x, z] = world(b, b.a0 + (b.a1 - b.a0) * (p + 0.5) / nx, b.b0 + (b.b1 - b.b0) * (q + 0.5) / nz), y = heightAt(x, z);
+        if (y === null || Math.abs(y - b.y1) > 0.003) continue;
+        const y1 = heightAt(x + 0.2, z), y2 = heightAt(x, z + 0.2);
+        if (y1 === null || y2 === null || Math.abs(y1 - y) > 0.002 || Math.abs(y2 - y) > 0.002) continue;
+        out.push({ b, d: y - b.y1, ex: [x, y, z] }); break search;
+      }
+    }
+    return out;
+  }
+  // água de telhado (usada como rampa) deitada exatamente em cima do terreno inclinado
+  function roofsOnTerrain() {
+    const out = [];
+    for (const r of S.roofs) {
+      const a = (r.RotY || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), hw = r.W / 2, Hr = r.Height || Math.max(1, r.W * 0.35);
+      let n = 0, ex = null;
+      for (let i = 0; i < 24; i++) for (let j = 0; j < 8; j++) {
+        const lx = -hw + r.W * (i + 0.5) / 24, lz = r.D * ((j + 0.5) / 8 - 0.5), x = r.X + lx * cs + lz * sn, z = r.Z - lx * sn + lz * cs, y = r.Y + Hr * (1 - Math.abs(lx) / hw), h = heightAt(x, z);
+        if (h !== null && Math.abs(h - y) < 0.0055) { n++; ex = [x, y, z]; }
+      }
+      if (n > 5) out.push({ r, ex });   // poucos pontos = só cruza o chão, não fica deitado nele
+    }
+    return out;
+  }
+  // Separa as faces: a MENOR cresce poucos mm (crescer não abre fresta)
+  function fix() {
+    const area = (b, k) => k < 2 ? (b.a1 - b.a0) * (b.b1 - b.b0) : (b.y1 - b.y0) * (k < 4 ? b.b1 - b.b0 : b.a1 - b.a0);
+    const can = (b, k) => b.ref.list === 'slabs' || k === 0 || k > 3;   // parede: só topo e laterais
+    let left = 0;
+    for (let it = 0; it < 4; it++) roofsOnTerrain().forEach(t => { t.r.Y = r4(t.r.Y + 0.01); });
+    for (let it = 0; it < 20; it++) {
+      const B = boxes(), F = overlaps(B), T = onTerrain(B), mv = new Map();
+      left = F.length + T.length + roofsOnTerrain().length;
+      if (!left) break;
+      const want = (b, k, a) => { const id = b.i * 6 + k; mv.set(id, Math.max(mv.get(id) || 0, a)); };
+      for (const f of F) {
+        const step = f.A.col === f.C.col ? 0.006 : 0.021, x = area(f.A, f.k) - area(f.C, f.m);
+        let a = Math.abs(x) > 1e-6 ? x < 0 : f.A.i > f.C.i;
+        if (!can(a ? f.A : f.C, a ? f.k : f.m)) a = !a;
+        const b = a ? f.A : f.C, k = a ? f.k : f.m;
+        if (can(b, k)) want(b, k, step + (a ? -f.dd : f.dd));
+      }
+      T.forEach(t => want(t.b, 0, 0.01 + t.d));
+      if (!mv.size) break;
+      const touched = new Set(), grown = new Map();
+      for (const [id, a] of mv) {
+        const b = B[Math.floor(id / 6)], k = id % 6, s = b.ref.item;
+        if (b.ref.list === 'slabs') { b[KEY[k]] += SG[k] * a; touched.add(b); }
+        else {   // cada parede cresce uma vez por passada, mesmo com vários trechos
+          const g = grown.get(s) || { h: 0, t: 0 }; if (k === 0) g.h = Math.max(g.h, a); else g.t = Math.max(g.t, a); grown.set(s, g);
+        }
+      }
+      for (const [w, g] of grown) { w.Height = r4((w.Height || 1) + g.h); w.Thick = r4((w.Thick || 0.25) + g.t * 2); }
+      for (const b of touched) {
+        const s = b.ref.item, [x, z] = world(b, (b.a0 + b.a1) / 2, (b.b0 + b.b1) / 2);
+        s.X = r4(x); s.Z = r4(z); s.W = r4(b.a1 - b.a0); s.D = r4(b.b1 - b.b0); s.Y = r4(b.y1); s.Thick = r4(b.y1 - b.y0);
+      }
+    }
+    return left;
+  }
+  // vértices do bloco de 96 m mais cheio, com o mapa no centro do mundo do jogo como o mod faz
+  function crowded() {
+    const w = S.manifest && S.manifest.world, O = (w && w.gridW * w.nodeSize || 640) / 2 - S.size / 2, V = new Map(), st = step();
+    const add = (x, z, v) => { const k = Math.floor((x + O) / 96) + ',' + Math.floor((z + O) / 96); V.set(k, (V.get(k) || 0) + v); };
+    GEO.all(mapForGeo(), geoH).forEach(t => add((t[0] + t[3] + t[6]) / 3, (t[2] + t[5] + t[8]) / 3, 3));
+    for (let r = 0; r < S.res - 1; r++) for (let c = 0; c < S.res - 1; c++) add((c + 0.5) * st, (r + 0.5) * st, 6);
+    let best = { v: 0, x: 0, z: 0 };
+    const mid = i => Math.max(0, Math.min(S.size, i * 96 + 48 - O));
+    for (const [k, v] of V) if (v > best.v) { const [i, j] = k.split(',').map(Number); best = { v, x: mid(i), z: mid(j) }; }
+    return best;
+  }
+  function run() {
+    const out = [], B = boxes(), F = overlaps(B), T = onTerrain(B), at = grid(B).at;
+    const issue = (lvl, txt, list) => { if (list.length) out.push({ lvl, txt, list }); };
+    issue('erro', 'faces no mesmo lugar (piscam ou riscam à noite)', [
+      ...F.map(f => ({ refs: [f.A.ref, f.C.ref], p: f.ex })), ...T.map(t => ({ refs: [t.b.ref], p: t.ex })),
+      ...roofsOnTerrain().map(t => ({ refs: [{ list: 'roofs', item: t.r }], p: t.ex }))]);
+    if (out.length) out[0].fix = true;
+    const c = crowded();
+    if (c.v > 65000) out.push({ lvl: 'erro', txt: `área com ${c.v.toLocaleString('pt-BR')} vértices: o limite do jogo é 65.000 por 96 m. Tire peças dali`, list: [{ refs: [], p: [c.x, heightAt(c.x, c.z) || 0, c.z] }] });
+    else if (c.v > 58000) out.push({ lvl: 'aviso', txt: `área perto do limite: ${c.v.toLocaleString('pt-BR')} de 65.000 vértices`, list: [{ refs: [], p: [c.x, heightAt(c.x, c.z) || 0, c.z] }] });
+    if (!S.spawns.length) out.push({ lvl: 'aviso', txt: 'nenhum nascimento: o jogo escolhe onde os jogadores aparecem', list: [] });
+    const one = (list, item, x, y, z) => ({ refs: [{ list, item }], p: [x, y, z] });
+    const spawns = (txt, test) => issue('erro', txt, S.spawns.filter(test).map(s => one('spawns', s, s.X, s.Y, s.Z)));
+    spawns('nascimento embaixo do chão ou fora do mapa', s => { const h = heightAt(s.X, s.Z); return h === null || s.Y < h - 0.3; });
+    spawns('nascimento na água', s => s.Y < S.sea);
+    spawns('nascimento preso dentro de uma construção', s => at(s.X, s.Z).some(b => [0.5, 1, 1.6].some(d => inside(b, s.X, s.Y + d, s.Z))));
+    const objs = (txt, test) => issue('aviso', txt, S.objects.filter(test).map(o => one('objects', o, o.x, o.y, o.z)));
+    objs('objeto fora do mapa', o => heightAt(o.x, o.z) === null);
+    objs('objeto enterrado', o => { const h = heightAt(o.x, o.z); return h !== null && o.y < h - 1.5; });
+    objs('objeto debaixo da água', o => o.y < S.sea - 0.5);
+    return out;
+  }
+  return { run, fix };
+})();
+
+function checkMap() {
+  const el = $('check'), body = $('checkBody'), R = CK.run();
+  el.hidden = false; body.innerHTML = '';
+  if (!R.length) { body.innerHTML = '<div class="hint"><b>Tudo certo.</b> Nenhum problema encontrado.</div>'; return R; }
+  R.forEach(r => {
+    const row = document.createElement('div'); row.className = 'issue ' + r.lvl;
+    const t = document.createElement('div'); t.textContent = (r.list.length > 1 ? r.list.length.toLocaleString('pt-BR') + ' × ' : '') + r.txt; row.appendChild(t);
+    const b = document.createElement('div'); b.className = 'btns';
+    if (r.list.length) {
+      let i = 0; const go = document.createElement('button'); go.className = 'btn'; go.textContent = r.list.length > 1 ? 'Ver o próximo' : 'Ver';
+      go.onclick = () => { const x = r.list[i++ % r.list.length]; setTool('select'); setSel(x.refs); focusAt({ x: x.p[0], y: x.p[1], z: x.p[2] }, 5); };
+      b.appendChild(go);
+    }
+    if (r.fix) {
+      const f = document.createElement('button'); f.className = 'btn primary'; f.textContent = 'Corrigir tudo';
+      f.onclick = () => { pushUndo(); setSel([]); const left = CK.fix(); rebuildStructures(); checkMap(); toast(left ? `Sobraram ${left}: mova uma das peças` : 'Faces separadas (Ctrl+Z desfaz)'); };
+      b.appendChild(f);
+    }
+    row.appendChild(b); body.appendChild(row);
+  });
+  return R;
+}
+// depois de salvar: só avisa se houver problema
+function checkAfterSave() {
+  const n = CK.run().filter(r => r.lvl === 'erro').length;
+  if (n) { checkMap(); toast('Mapa salvo, mas há problemas para corrigir'); }
+}
+
 // ============================================================ início
-window.App = { setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, view: () => (viewMode.on ? stopView() : startView()), shiftAll, setSize, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
-defaultIsland(); buildTerrain(); buildPalette(); setTool('raise'); renderCatalog(); rebuildStructures();
+window.App = { redo, checkMap, closeCheck: () => { $('check').hidden = true; }, topView, toggleNight, _setSel: setSel, _sel: () => sel, _check: CK, _loadMapData: loadMapData, setSea, setGrid, _geo: GEO, _rebuild: rebuildStructures, _camera: camera, _cam: cam, _setTool: setTool, openMapsFolder: () => window.zb2 && zb2.openMapsFolder(), launchGame: () => window.zb2 && zb2.launchGame(), pickAssetsLegacy, view: () => (viewMode.on ? stopView() : startView()), shiftAll, setSize, newMap, openMap, saveMap, undo, pickAssets, play: startPlay, resize, _state: S, _buildMapData: buildMapData, _useFiles: useFiles, _heightAt: heightAt, _addObject: addObject };
+defaultIsland(); buildTerrain(); buildPalette(); setTool('raise'); renderCatalog(); rebuildStructures(); renderProps(); loadPrefabs(); offerRestore(); updateTitle();
+$('mapName').addEventListener('input', updateTitle);
 if (window.zb2) {
   document.querySelectorAll('.desk').forEach(e => e.hidden = false);
   loadDesktopAssets(false).then(ok => { if (!ok) toast('Assets não encontrados em Documentos\\ZB2MapEditor\\AssetPack — exporte pelo mod e clique em Carregar assets'); });
