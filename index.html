@@ -152,6 +152,12 @@ footer b { color: var(--accent2); font-weight: 400; }
       <div class="row" data-for="block"><label>Altura</label><input type="range" id="blockH" min="0.25" max="20" step="0.25" value="3"><span class="val" id="blockHV"></span></div>
       <div class="row" data-for="stairs"><label>Largura</label><input type="range" id="stairW" min="1" max="12" step="0.5" value="2"><span class="val" id="stairWV"></span></div>
       <div class="row" data-for="stairs"><label>Altura</label><input type="text" id="stairH" placeholder="auto (até onde soltar)"></div>
+      <div class="row" data-for="rocks"><label>Tipo</label><select id="rockKind"><option value="cor">Pedra 3D</option><option value="visual">Só visual (sem colisão)</option></select></div>
+      <div class="row" data-for="rocks" id="rockStyleRow"><label>Estilo</label><select id="rockStyle"><option value="mix">Misturada</option><option value="0">Lascada</option><option value="1">Arredondada</option><option value="2">Com musgo</option></select></div>
+      <div class="row" data-for="rocks"><label>Raio</label><input type="range" id="rockR" min="0.5" max="20" step="0.5" value="3"><span class="val" id="rockRV"></span></div>
+      <div class="row" data-for="rocks"><label>Quantidade</label><input type="range" id="rockN" min="1" max="60" step="1" value="10"><span class="val" id="rockNV"></span></div>
+      <div class="row" data-for="rocks"><label>Tamanho</label><input type="range" id="rockSize" min="10" max="100" step="5" value="35"><span class="val" id="rockSizeV"></span></div>
+      <label class="check" data-for="rocks" id="rockMixRow"><input type="checkbox" id="rockMix" checked> Misturar tons de cinza</label>
       <div class="row" data-for="house"><label>Paredes</label><input type="range" id="houseH" min="2.6" max="6" step="0.1" value="3"><span class="val" id="houseHV"></span></div>
       <div class="row" data-for="house"><label>Telhado</label><select id="houseRoof"><option value="flat">Plano</option><option value="gable">Duas águas</option><option value="none">Sem telhado</option></select></div>
       <label class="check" data-for="house"><input type="checkbox" id="houseWin" checked> Janelas</label>
@@ -472,11 +478,12 @@ const TOOLS = [
   { id: 'house',  ic: '⌂', name: 'Casa',       key: '',  hint: '' },
   { id: 'opening',ic: '◫', name: 'Porta/janela', key: '', hint: '' },
   { id: 'stamp',  hidden: true, name: 'Colar', hint: 'Clique onde colocar a cópia (pode repetir). <b>R</b> gira 90°, <b>Shift+R</b> 15°, <b>Esc</b> termina.' },
+  { id: 'rocks',  ic: '⬢', name: 'Pedras',     key: '',  hint: '' },
   { id: 'spawn',  ic: '⚑', name: 'Nascimento', key: '',  hint: '' },
   { id: 'lake',   ic: '≈', name: 'Lago',       key: '',  hint: '' },
 ];
-const BRUSH_TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint', 'scatter', 'erase', 'grove'];
-const TOOL_GROUPS = [['Objetos', ['select', 'place', 'scatter', 'grove', 'erase']], ['Terreno', ['raise', 'lower', 'smooth', 'flatten', 'paint', 'lake']],
+const BRUSH_TOOLS = ['raise', 'lower', 'smooth', 'flatten', 'paint', 'scatter', 'erase', 'grove', 'rocks'];
+const TOOL_GROUPS = [['Objetos', ['select', 'place', 'scatter', 'grove', 'erase']], ['Terreno', ['raise', 'lower', 'smooth', 'flatten', 'paint', 'lake', 'rocks']],
   ['Construção', ['house', 'block', 'stairs', 'wall', 'opening', 'mureta', 'slab', 'roof', 'road', 'spawn']]];
 TOOL_GROUPS.forEach(([title, ids]) => {
   const h = document.createElement('div'); h.className = 'group'; h.style.gridColumn = '1 / -1'; h.textContent = title; $('tools').appendChild(h);
@@ -529,7 +536,7 @@ function setTool(id) {
 
 // ---------- pincéis de terreno
 let flattenTarget = null;
-let groundObjs = [];   // objetos que estavam no chão quando o pincel começou (os empilhados não caem)
+let groundStones = [], groundObjs = [];   // objetos que estavam no chão quando o pincel começou (os empilhados não caem)
 function applyBrush(hit, dt) {
   const R = S.res, st = step(), rad = +$('brushRadius').value, str = +$('brushStrength').value / 100;
   const c0 = Math.max(0, Math.floor((hit.x - rad) / st)), c1 = Math.min(R - 1, Math.ceil((hit.x + rad) / st));
@@ -934,7 +941,49 @@ const GEO = (() => {
     const L = (lx, lz) => [s.X + lx * cs + lz * sn, s.Z - lx * sn + lz * cs];
     return { L, corners: [L(-w, -d), L(w, -d), L(w, d), L(-w, d)], cs, sn };
   }
+  // ---------------------------------------------------------------- pedra 3D
+  // Laje com EndColor = 770000000 + estilo * 1000000 + semente. O mod ignora esse campo nas lajes; o plugin
+  // ZB2PedrasSemColisao lê e monta no jogo os MESMOS triângulos (Pedra3D.cs: mudou aqui, mude lá também).
+  const ROCK3D = 770000000, isRock3d = s => s.EndColor >= ROCK3D && s.EndColor < ROCK3D + 3e6;
+  // cor da base e das faces na sombra, para cada cor do topo
+  const ROCK_DARK = [1, 13, 14, 14, 13, 1, 13, 1, 14, 8, 9, 10, 12, 14, 12, 3];
+  const ROCK_RINGS = [   // [altura 0..1, raio 0..1] de baixo para cima; pequena e grande de cada estilo
+    { small: [[0, 0.94], [0.52, 0.9]], big: [[0, 0.93], [0.36, 1], [0.8, 0.66]], n: 5, rough: 0.3, wave: 0.2, lean: 0.16 },
+    { small: [[0, 0.95], [0.55, 0.84]], big: [[0, 0.88], [0.38, 1], [0.78, 0.76]], n: 6, rough: 0.12, wave: 0.07, lean: 0.06 }];
+  function rock3d(out, s) {
+    const code = s.EndColor - ROCK3D, style = Math.floor(code / 1e6), F = ROCK_RINGS[style === 1 ? 1 : 0], small = s.W < 0.2;
+    let q = code % 1e6;
+    const r = () => { q = q + 0x6D2B79F5 | 0; let t = Math.imul(q ^ q >>> 15, 1 | q); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const a = (s.RotY || 0) * Math.PI / 180, cs = Math.cos(a), sn = Math.sin(a), hw = s.W / 2, hd = s.D / 2, H = s.Thick, y0 = s.Y - H;
+    const W3 = (lx, t, lz) => P(s.X + lx * hw * cs + lz * hd * sn, y0 + t * H, s.Z - lx * hw * sn + lz * hd * cs);
+    const n = F.n + (small ? 0 : r() < 0.5 ? 0 : 1), turn = r() * 6.28318, lx = (r() - 0.5) * F.lean * 2, lz = (r() - 0.5) * F.lean * 2, tilt = r() * 6.28318;
+    const ang = []; for (let i = 0; i < n; i++) ang.push(turn + (i + (r() - 0.5) * 0.5) / n * 6.28318);
+    const rings = (small ? F.small : F.big).map(([t, R], k, all) => ang.map(u => {
+      const w = R * (1 + (r() - 0.5) * F.rough), e = (r() - 0.5) * F.wave;
+      const y = k === 0 ? 0 : t + e + (k === all.length - 1 ? Math.cos(u - tilt) * F.wave * 0.5 : 0);
+      return W3(Math.cos(u) * w + lx * t, y, Math.sin(u) * w + lz * t);
+    }));
+    const apex = W3(lx + (r() - 0.5) * 0.16 + Math.cos(tilt) * F.wave * 0.6, 1, lz + (r() - 0.5) * 0.16 + Math.sin(tilt) * F.wave * 0.6), mid = W3(0, 0.3, 0);
+    const main = s.Color === undefined ? 1 : s.Color, dark = ROCK_DARK[main] === undefined ? 13 : ROCK_DARK[main], list = [];
+    const face = (A, B, C, top) => {
+      const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz) || 1;
+      if (nx * ((A[0] + B[0] + C[0]) / 3 - mid[0]) + ny * ((A[1] + B[1] + C[1]) / 3 - mid[1]) + nz * ((A[2] + B[2] + C[2]) / 3 - mid[2]) < 0) { const x = B; B = C; C = x; ny = -ny; }
+      const up = ny / L, d = r();
+      list.push([...A, ...B, ...C, style === 2 && (top ? up > 0.45 : up > 0.8) && d < 0.85 ? (d < 0.75 ? 3 : 15) : up > 0.55 || (up > 0.2 && d < 0.5) ? main : dark]);
+    };
+    const T0 = rings[rings.length - 1];
+    for (let i = 0; i < n; i++) face(apex, T0[i], T0[(i + 1) % n], true);
+    for (let k = rings.length - 2; k >= 0; k--) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, A = rings[k][i], B = rings[k][j], C = rings[k + 1][j], E = rings[k + 1][i];
+      if ((i + k + code) % 2) { face(C, E, A, false); face(C, A, B, false); } else { face(E, B, C, false); face(E, A, B, false); }
+    }
+    // marca escondida dentro da pedra: diz ao plugin quantos triângulos vêm depois dela
+    const m = (0.01 + 0.0005 * list.length) / 2;
+    out.push([apex[0], apex[1], apex[2], apex[0] + m, apex[1] - 0.0537, apex[2], apex[0] - m, apex[1] - 0.0537, apex[2], main], ...list);
+  }
   function slab(out, s) {
+    if (isRock3d(s)) return rock3d(out, s);
     const t = s.Thick || 0.3, col = s.Color === undefined ? 5 : s.Color;
     box(out, rect(s, 0).corners, s.Y - t, s.Y, col, false);
   }
@@ -969,7 +1018,7 @@ const GEO = (() => {
     for (const r of m.Roofs || []) roof(out, r);
     return out;
   }
-  return { all, roadNetwork, wall, slab, roof, resample, distToPolyline };
+  return { all, roadNetwork, wall, slab, roof, resample, distToPolyline, isRock3d, ROCK3D };
 })();
 
 // ============================================================ objetos
@@ -1082,7 +1131,8 @@ function removeObject(o) {
 }
 function snapObjectsIn(hit, rad) {
   for (const o of groundObjs) if (Math.hypot(o.x - hit.x, o.z - hit.z) < rad + 2) {
-    const y = heightAt(o.x, o.z); if (y !== null) { o.y = y; syncNode(o); }
+    let y = heightAt(o.x, o.z); if (o.rock) { y = rockSeat(o); if (y !== null) y += o.lift; }
+    if (y !== null) { o.y = y; syncNode(o); }
   }
 }
 function rebuildAllObjects() {
@@ -1224,10 +1274,10 @@ const structMat = new THREE.MeshPhongMaterial({ shininess: 0, specular: 0, verte
 const lakeMat = new THREE.MeshLambertMaterial({ color: 0x3f8fa8, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
 const spawnMat = new THREE.MeshLambertMaterial({ color: 0x5ab86a });
 const spawnBody = new THREE.CylinderGeometry(0.45, 0.45, 1.8, 12), spawnArrow = new THREE.ConeGeometry(0.35, 0.8, 8);
-const BUILD_TOOLS = ['road', 'mureta', 'wall', 'slab', 'roof', 'spawn', 'lake', 'block', 'stairs', 'house', 'opening'];
+const BUILD_TOOLS = ['road', 'mureta', 'wall', 'slab', 'roof', 'spawn', 'lake', 'block', 'stairs', 'house', 'opening', 'rocks'];
 const QUICK_TOOLS = ['block', 'stairs', 'house', 'opening'];
 const LINE_TOOLS = ['road', 'mureta', 'wall', 'lake'];
-const buildColor = { mureta: 9, wall: 11, slab: 5, roof: 2, block: 10, stairs: 5, house: 11 };
+const buildColor = { mureta: 9, wall: 11, slab: 5, roof: 2, block: 10, stairs: 5, house: 11, rocks: 1 };
 const LISTS = ['roads', 'walls', 'slabs', 'roofs', 'spawns', 'lakes'];
 
 function mapForGeo() {
@@ -1295,7 +1345,12 @@ function rebuildStructures() {
   countBuild(); refreshSel();
 }
 let structTimer = 0;
-const structSoon = () => { clearTimeout(structTimer); structTimer = setTimeout(rebuildStructures, 120); };
+const stonesLater = new Map();   // pedras 3D esperando o terreno parar de mudar
+const structSoon = (rocks, stones) => { if (stones) stones.forEach(q => stonesLater.has(q.s) || stonesLater.set(q.s, q)); clearTimeout(structTimer); structTimer = setTimeout(() => {
+  rebuildStructures();
+  if (rocks) { const now = new Set(S.objects), l = rocks.filter(o => now.has(o)); settleRocks(l.map(item => ({ item })), false, true); l.forEach(syncNode); }
+  if (stonesLater.size) { const l = [...stonesLater.values()]; stonesLater.clear(); followGround(l); refreshSel(); }   // com a rua já no lugar novo
+}, 120); };
 
 // ---------- grade e encaixes
 function snapGrid(p) {
@@ -1686,6 +1741,7 @@ const BUILD_HINTS = {
   stairs: '<b>Arraste de baixo até em cima</b> de um bloco ou laje: a altura e os degraus saem sozinhos, no tamanho que o personagem sobe sem pular. <b>Shift</b> trava o ângulo.',
   house: 'Arraste um retângulo: a casa sai pronta, com piso, porta, janelas e telhado. A porta fica no lado virado para você. Depois dá para mexer em cada parte com <b>Selecionar</b>.',
   opening: 'Aponte para uma parede pronta e clique: abre o vão no lugar. Perto do meio da parede ele centraliza sozinho.',
+  rocks: 'Segure e passe o mouse para espalhar pedras no chão, em ruas ou em cima de lajes. <b>Shift</b> + segurar apaga só as pedras. <b>Pedra 3D</b>: quem cria a partida precisa do plugin <b>ZB2PedrasSemColisao</b> (sem ele, viram blocos). Quem tem o plugin não esbarra nelas. <b>Só visual</b>: cinza e baixinhas (até 6 cm), sem colisão para todos, só no chão e nas ruas; use até umas 100 por área.',
   spawn: 'Clique onde os jogadores nascem (vale para todos). Pode pôr vários: o jogo reveza entre eles. <b>R</b> gira o próximo.',
   lake: 'Contorne o buraco clicando na borda. A água fica um pouco abaixo do ponto mais baixo da borda. Só quem tem o mod vê a água do lago.',
 };
@@ -1803,7 +1859,7 @@ function tickPlay(dt) {
   ground = Math.max(ground === null ? S.sea : ground, S.sea - 1.2);      // na água, boia
   // pisar em lajes, telhados, calçadas e muros (sobe degraus de até 0,6 m)
   playRay.set(new THREE.Vector3(cam.pos.x, cam.pos.y - 1.7 + 0.6, cam.pos.z), new THREE.Vector3(0, -1, 0));
-  const sh = playRay.intersectObjects(structGroup.children, false)[0];
+  const sh = playRay.intersectObjects(structGroup.children.filter(m => !(m.userData.struct && m.userData.struct.item && m.userData.struct.item.Rock)), false)[0];
   if (sh) ground = Math.max(ground, sh.point.y);
   if (cam.pos.y < ground + 1.7) { cam.pos.y = ground + 1.7; play.vy = 0; play.grounded = true; }
 }
@@ -1855,15 +1911,20 @@ canvas.addEventListener('mousedown', e => {
   if (S.tool === 'grove') { if (hit) placeGrove(hit); return; }
   if (!hit) return;
   if (S.tool === 'scatter' && !S.currentItem) { toast('Escolha um modelo (ex.: uma árvore) no catálogo'); return; }
+  if (S.tool === 'rocks') { const p = surfaceHit(e); if (!p) return; pushUndo(); rocksStart(); leftDown = true; lastHit = p; return; }
   pushUndo();
   leftDown = true; lastHit = hit;
-  groundObjs = S.objects.filter(o => Math.abs(o.y - heightAt(o.x, o.z)) < 0.15);
+  groundObjs = S.objects.filter(o => {
+    if (!o.rock) return Math.abs(o.y - heightAt(o.x, o.z)) < 0.15;
+    const y = rockSeat(o); o.lift = y === null ? 0 : o.y - y; return y !== null && Math.abs(o.lift) < 0.4;   // em rua, guarda a altura do asfalto
+  });
+  groundStones = rocksOnGround();
   flattenTarget = S.tool === 'flatten' ? heightAt(hit.x, hit.z) : null;
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 2) rightDrag = false;
   if (e.button === 0) {
-    if (leftDown && ['raise', 'lower', 'smooth', 'flatten'].includes(S.tool)) structSoon();   // ruas/muretas acompanham o terreno
+    if (leftDown && ['raise', 'lower', 'smooth', 'flatten'].includes(S.tool)) structSoon(groundObjs.filter(o => o.rock), groundStones);   // ruas/muretas acompanham o terreno
     dragUp(e);
     leftDown = false; dragObj = null;
     if (stairFrom) {
@@ -1890,14 +1951,14 @@ canvas.addEventListener('mousemove', e => {
     cam.pitch = Math.max(-1.5, Math.min(1.2, cam.pitch - (e.clientY - lastMY) * 0.005));
     lastMX = e.clientX; lastMY = e.clientY;
   }
-  const hit = terrainHit(rayFromEvent(e));
+  const hit = S.tool === 'rocks' ? surfaceHit(e) : terrainHit(rayFromEvent(e));
   lastHit = hit;
   if (hit) {
     $('stCursor').textContent = `${hit.x.toFixed(0)}, ${hit.z.toFixed(0)}`;
     $('stHeight').textContent = `${hit.y.toFixed(1)} m` + (hit.y < S.sea ? ' (água)' : '');
   }
   if (hit && BRUSH_TOOLS.includes(S.tool)) {
-    brush.scale.setScalar(+$('brushRadius').value);
+    brush.scale.setScalar(+$(S.tool === 'rocks' ? 'rockR' : 'brushRadius').value);
     brush.position.copy(toThree(hit.x, hit.y + 0.4, hit.z));
     brush.visible = true;
   } else brush.visible = false;
@@ -1909,7 +1970,8 @@ canvas.addEventListener('mousemove', e => {
   }
   if (stamp) stampHover(e);
   if (drag || marquee) dragMove(e);
-  if (dragObj) {
+  if (dragObj && dragObj.rock) dragRock(e);
+  else if (dragObj) {
     const it = S.itemsByKey[itemKey(dragObj.type, dragObj.id)];
     const gp = placement(e, it, dragObj.scale, dragObj.rot, dragObj);
     if (gp) { dragObj.x = gp.x; dragObj.z = gp.z; dragObj.y = gp.y; syncNode(dragObj); refreshSel(); }
@@ -1986,8 +2048,11 @@ function frame(now) {
       if (['raise', 'lower', 'smooth', 'flatten', 'paint'].includes(S.tool)) applyBrush(lastHit, dt);
       else if (S.tool === 'erase') {
         const rad = +$('brushRadius').value;
-        S.objects.filter(o => Math.hypot(o.x - lastHit.x, o.z - lastHit.z) < rad).forEach(removeObject);
+        S.objects.filter(o => { const t = o.rock ? rockTip(o) : o; return Math.hypot(t.x - lastHit.x, t.z - lastHit.z) < rad; }).forEach(removeObject);
         eraseStructs(lastHit.x, lastHit.z, rad);
+      } else if (S.tool === 'rocks') {
+        scatterTimer -= dt;
+        if (scatterTimer <= 0) { scatterTimer = 0.1; if (keys.shift) rocksErase(lastHit); else if ($('rockKind').value === 'visual') rocksPaintVisual(lastHit); else rocksPaint(lastHit); }
       } else if (S.tool === 'scatter' && S.currentItem) {
         scatterTimer -= dt;
         if (scatterTimer <= 0) {
@@ -2023,7 +2088,7 @@ new ResizeObserver(resizeView).observe(view);
 const deep = v => JSON.parse(JSON.stringify(v));
 function snapshot() {
   return { size: S.size, res: S.res, heights: Float32Array.from(S.heights), ground: Uint8Array.from(S.ground),
-           objects: S.objects.map(o => ({ type: o.type, id: o.id, x: o.x, y: o.y, z: o.z, rot: o.rot, scale: o.scale })),
+           objects: S.objects.map(o => ({ type: o.type, id: o.id, x: o.x, y: o.y, z: o.z, rot: o.rot, scale: o.scale, rock: o.rock })),
            sea: S.sea, build: deep({ roads: S.roads, walls: S.walls, slabs: S.slabs, roofs: S.roofs, spawns: S.spawns, lakes: S.lakes }) };
 }
 let undoTag = null, undoAt = 0;
@@ -2076,17 +2141,19 @@ function resize() {
   const nr = +$('mapRes').value;
   if (ns === S.size && nr === S.res) return;
   pushUndo();
-  const k = ns / S.size;
+  const stones = rocksOnGround(), k = ns / S.size, rockLift = new Map(S.objects.filter(o => o.rock).map(o => [o, rockSeat(o)]));
   if (nr !== S.res) { const o = resample(S.heights, S.ground, S.res, nr); S.heights = o.H; S.ground = o.G; S.res = nr; }
   S.size = ns;
-  S.objects.forEach(o => { o.x *= k; o.z *= k; });
+  S.objects.forEach(o => { if (o.rock) { const t = rockTip(o), y = rockLift.get(o); o.lift = y === null ? 0 : o.y - y; o.x = t.x * k - (t.x - o.x); o.z = t.z * k - (t.z - o.z); } else { o.x *= k; o.z *= k; } });
   for (const l of LISTS) for (const it of S[l]) {
     if (it.Points) it.Points = it.Points.map(v => r2(v * k));
     if (it.X !== undefined) { it.X = r2(it.X * k); it.Z = r2(it.Z * k); }
   }
   buildTerrain();
-  S.objects.forEach(o => { const y = heightAt(o.x, o.z); if (y !== null) o.y = y; });
-  rebuildAllObjects(); rebuildStructures();
+  S.objects.forEach(o => { let y = o.rock ? rockSeat(o) : heightAt(o.x, o.z); if (y !== null) o.y = o.rock ? y + o.lift : y; });
+  rebuildAllObjects(); rebuildStructures(); followGround(stones);
+  S.slabs.forEach(s => { if (GEO.isRock3d(s) && !stones.some(q => q.s === s)) { seatRock3d(s); drawStruct('slabs', s); } });   // as de cima de laje: a laje pode não estar mais embaixo
+  refreshSel();
   toast(`Mapa: ${S.size} m, detalhe ${S.res}²`);
 }
 
@@ -2097,9 +2164,9 @@ function buildMapData() {
     Version: 2, Name: $('mapName').value || 'Meu Mapa', Author: $('mapAuthor').value || '',
     Created: new Date().toISOString(), WorldSize: S.size, HeightRes: S.res,
     Heights: Array.from(S.heights, r2), Ground: Array.from(S.ground),
-    Objects: S.objects.map(o => ({ Type: o.type, Id: o.id, X: r2(o.x), Y: r2(o.y), Z: r2(o.z), RotY: r2(o.rot), Scale: r2(o.scale) })),
+    Objects: S.objects.map(o => ({ Type: o.type, Id: o.id, X: r2(o.x), Y: o.rock ? r3(o.y) : r2(o.y), Z: r2(o.z), RotY: r2(o.rot), Scale: r2(o.scale), ...(o.rock ? { Rock: o.rock } : {}) })),
     SeaLevel: S.sea, Spawns: deep(S.spawns), Roads: deep(S.roads), Walls: deep(S.walls),
-    Slabs: deep(S.slabs), Roofs: deep(S.roofs), Lakes: deep(S.lakes),
+    Slabs: deep(S.slabs).map(signRock), Roofs: deep(S.roofs), Lakes: deep(S.lakes),
   };
 }
 async function saveMap() {
@@ -2179,7 +2246,7 @@ function loadMapData(d) {
     S.size = d.WorldSize; S.res = d.HeightRes;
     S.heights = Float32Array.from(d.Heights);
     S.ground = Uint8Array.from(d.Ground || new Array((S.res - 1) ** 2).fill(15));
-    S.objects = (d.Objects || []).map(o => ({ type: o.Type, id: o.Id, x: o.X, y: o.Y, z: o.Z, rot: o.RotY || 0, scale: o.Scale || 1, node: null }));
+    S.objects = (d.Objects || []).map(o => ({ type: o.Type, id: o.Id, x: o.X, y: o.Y, z: o.Z, rot: o.RotY || 0, scale: o.Scale || 1, rock: o.Rock, node: null }));
     S.roads = d.Roads || []; S.walls = d.Walls || []; S.slabs = d.Slabs || []; S.roofs = d.Roofs || []; S.spawns = d.Spawns || []; S.lakes = d.Lakes || [];
     setSea(d.SeaLevel || 0, true);
     $('mapSize').value = S.size; $('mapRes').value = S.res;
@@ -2538,6 +2605,7 @@ function pickAny(e) {
 }
 function refCenter(ref) {
   const it = ref.item;
+  if (it.rock) { const t = rockTip(it); return { x: t.x, y: it.y + TIP.top, z: t.z }; }   // a parte que se vê
   if (isObj(ref)) return { x: it.x, y: it.y, z: it.z };
   if (!it.Points) return { x: it.X, y: it.Y, z: it.Z };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -2584,14 +2652,14 @@ function redrawRefs(refs) {
 function moveSel(dx, dy, dz, tag) {
   if (!sel.length) return;
   pushUndo(tag);
-  sel.forEach(r => shiftItem(r, dx, dy, dz));
+  sel.forEach(r => shiftItem(r, dx, dy, dz)); settleRocks(sel, !dx && !dz);
   redrawRefs(sel); renderProps();
 }
 function turnSel(deg) {
   if (!sel.length) return;
   pushUndo('turn');
   const c = refsCenter(sel);
-  sel.forEach(r => turnItem(r, deg, c));
+  sel.forEach(r => turnItem(r, deg, c)); settleRocks(sel);
   redrawRefs(sel); renderProps();
 }
 function deleteSel() {
@@ -2667,7 +2735,7 @@ function dragUp(e) {
   const d = drag; drag = null;
   if (!d.moved) return;
   showMeasure(e, null);
-  if (!dragObj) { sel.forEach(r => shiftItem(r, d.dx, 0, d.dz)); redrawRefs(sel); }
+  if (!dragObj) { sel.forEach(r => shiftItem(r, d.dx, 0, d.dz)); settleRocks(sel); redrawRefs(sel); }
   renderProps();
 }
 
@@ -2678,6 +2746,7 @@ const PROPS = {
   roads: [['Width', 'Largura', 1], ['Sidewalk', 'Calçada', 0]],
   walls: [['Height', 'Altura', 0.1], ['Thick', 'Espessura', 0.05], ['Base', 'Base']],
   slabs: [['X', 'X'], ['Z', 'Z'], ['Y', 'Topo'], ['W', 'Largura', 0.05], ['D', 'Compr.', 0.05], ['Thick', 'Espessura', 0.05], ['RotY', 'Giro']],
+  rock3d: [['X', 'X'], ['Z', 'Z'], ['RockH', 'Altura', 0.03], ['W', 'Largura', 0.05], ['D', 'Compr.', 0.05], ['RotY', 'Giro']],
   roofs: [['X', 'X'], ['Z', 'Z'], ['Y', 'Base'], ['W', 'Largura', 0.5], ['D', 'Compr.', 0.5], ['Height', 'Altura', 0.1], ['RotY', 'Giro']],
   spawns: [['X', 'X'], ['Z', 'Z'], ['Y', 'Altura'], ['RotY', 'Giro']],
   lakes: [['Level', 'Nível']],
@@ -2690,8 +2759,10 @@ function renderProps() {
   const one = sel.length === 1 ? sel[0] : null;
   if (one) {
     const model = isObj(one) && S.itemsByKey[itemKey(one.item.type, one.item.id)];
-    $('propsTitle').textContent = model ? model.name : one.list === 'walls' && one.item.Kind === 'mureta' ? 'Mureta' : KIND[one.list];
-    PROPS[one.list].forEach(([key, name, min]) => {
+    $('propsTitle').textContent = one.item.rock ? 'Pedra só visual' : GEO.isRock3d(one.item) ? 'Pedra 3D' : model ? model.name : one.list === 'walls' && one.item.Kind === 'mureta' ? 'Mureta' : KIND[one.list];
+    const stone = GEO.isRock3d(one.item);
+    (stone ? PROPS.rock3d : PROPS[one.list]).forEach(([key, name, min]) => {
+      if (one.item.rock && key === 'scale') return;   // o jogo só envia a lápide no tamanho original
       const row = document.createElement('div'); row.className = 'row';
       const lab = document.createElement('label'); lab.textContent = name;
       const inp = document.createElement('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.dataset.prop = key;
@@ -2702,7 +2773,8 @@ function renderProps() {
         const txt = inp.value.trim().replace(',', '.'), n = parseFloat(txt);
         if (key === 'Base' && !txt) { pushUndo(); one.item.Base = null; redrawRefs([one]); return; }
         if (!isFinite(n) || (min !== undefined && n < min)) { toast(min !== undefined ? `O menor valor de ${name} é ${String(min).replace('.', ',')}` : 'Digite um número'); renderProps(); return; }
-        pushUndo(); one.item[key] = n; redrawRefs([one]);
+        pushUndo(); one.item[key] = n; settleRocks([one], key === 'y'); redrawRefs([one]);
+        if (one.item.rock || stone) renderProps();
       };
       row.append(lab, inp); el.appendChild(row);
     });
@@ -2719,8 +2791,8 @@ function renderProps() {
   btn('Girar 90°', 'R', () => turnSel(90));
   btn('▲ Subir', 'Page Up', () => moveSel(0, nudge(), 0, 'up'));
   btn('▼ Descer', 'Page Down', () => moveSel(0, -nudge(), 0, 'up'));
-  if (sel.some(isObj)) btn('Pôr no chão', 'Encosta os objetos no terreno', () => {
-    pushUndo(); sel.filter(isObj).forEach(r => { const h = heightAt(r.item.x, r.item.z); if (h !== null) r.item.y = h; }); redrawRefs(sel); renderProps();
+  if (sel.some(r => isObj(r) || GEO.isRock3d(r.item))) btn('Pôr no chão', 'Encosta no terreno', () => {
+    pushUndo(); sel.filter(r => isObj(r) && !r.item.rock).forEach(r => { const h = heightAt(r.item.x, r.item.z); if (h !== null) r.item.y = h; }); settleRocks(sel.filter(r => isObj(r) || GEO.isRock3d(r.item))); redrawRefs(sel); renderProps();
   });
   btn('Guardar modelo', 'Guarda a seleção em "Meus modelos" para usar de novo', savePrefab);
   btn('Apagar', 'Del', deleteSel);
@@ -2800,9 +2872,12 @@ function placeStamp(e) {
   stampHover(e);
   if (!stamp || !stamp.at) return;
   pushUndo();
-  const data = stamp.data.map(bare);
+  const data = stamp.data.map(bare), h = surfaceHit(e), high = h && rockTooHigh(h);
   data.forEach(r => shiftItem(r, stamp.at.x, stamp.at.y, stamp.at.z));
-  insertRefs(data);
+  const ok = data.filter(r => !r.item.rock || (!high && seatRock(r.item)));
+  if (ok.length < data.length) toast(ROCK_ONLY_GROUND);
+  settleRocks(ok.filter(r => !isObj(r)), false, true);
+  insertRefs(ok);
 }
 function turnStamp(deg) { stamp.data.forEach(r => turnItem(r, deg, stamp)); drawStamp(); }
 
@@ -3074,7 +3149,7 @@ const CK = (() => {
       const a = rot * Math.PI / 180, c = Math.cos(a), n = Math.sin(a);
       B.push({ i: B.length, ref, cx: X, cz: Z, u: [c, -n], v: [n, c], a0: -W / 2, a1: W / 2, b0: -D / 2, b1: D / 2, y0, y1, col });
     };
-    S.slabs.forEach(s => add({ list: 'slabs', item: s }, s.X, s.Z, s.RotY || 0, s.W, s.D, s.Y - (s.Thick || 0.3), s.Y, s.Color === undefined ? 5 : s.Color));
+    S.slabs.forEach(s => GEO.isRock3d(s) || add({ list: 'slabs', item: s }, s.X, s.Z, s.RotY || 0, s.W, s.D, s.Y - (s.Thick || 0.3), s.Y, s.Color === undefined ? 5 : s.Color));
     S.walls.forEach(w => {
       if (w.Base === null || w.Base === undefined) return;
       for (let i = 0; i + 3 < w.Points.length; i += 2) {
@@ -3211,11 +3286,15 @@ const CK = (() => {
     return left;
   }
   // vértices do bloco de 96 m mais cheio, com o mapa no centro do mundo do jogo como o mod faz
-  function crowded() {
+  function cells() {
     const w = S.manifest && S.manifest.world, O = (w && w.gridW * w.nodeSize || 640) / 2 - S.size / 2, V = new Map(), st = step();
     const add = (x, z, v) => { const k = Math.floor((x + O) / 96) + ',' + Math.floor((z + O) / 96); V.set(k, (V.get(k) || 0) + v); };
     GEO.all(mapForGeo(), geoH).forEach(t => add((t[0] + t[3] + t[6]) / 3, (t[2] + t[5] + t[8]) / 3, 3));
     for (let r = 0; r < S.res - 1; r++) for (let c = 0; c < S.res - 1; c++) add((c + 0.5) * st, (r + 0.5) * st, 6);
+    return { V, O, add, of: (x, z) => V.get(Math.floor((x + O) / 96) + ',' + Math.floor((z + O) / 96)) || 0 };
+  }
+  function crowded() {
+    const { V, O } = cells();
     let best = { v: 0, x: 0, z: 0 };
     const mid = i => Math.max(0, Math.min(S.size, i * 96 + 48 - O));
     for (const [k, v] of V) if (v > best.v) { const [i, j] = k.split(',').map(Number); best = { v, x: mid(i), z: mid(j) }; }
@@ -3239,11 +3318,11 @@ const CK = (() => {
     spawns('nascimento preso dentro de uma construção', s => at(s.X, s.Z).some(b => [0.5, 1, 1.6].some(d => inside(b, s.X, s.Y + d, s.Z))));
     const objs = (txt, test) => issue('aviso', txt, S.objects.filter(test).map(o => one('objects', o, o.x, o.y, o.z)));
     objs('objeto fora do mapa', o => heightAt(o.x, o.z) === null);
-    objs('objeto enterrado', o => { const h = heightAt(o.x, o.z); return h !== null && o.y < h - 1.5; });
-    objs('objeto debaixo da água', o => o.y < S.sea - 0.5);
+    objs('objeto enterrado', o => { const h = heightAt(o.x, o.z); return !o.rock && h !== null && o.y < h - 1.5; });
+    objs('objeto debaixo da água', o => !o.rock && o.y < S.sea - 0.5);
     return out;
   }
-  return { run, fix };
+  return { run, fix, cells, solidAt: () => { const { at } = grid(boxes()); return (x, y, z) => at(x, z).some(b => inside(b, x, y, z)); } };
 })();
 
 function checkMap() {
@@ -3272,6 +3351,215 @@ function checkMap() {
 function checkAfterSave() {
   const n = CK.run().filter(r => r.lvl === 'erro').length;
   if (n) { checkMap(); toast('Mapa salvo, mas há problemas para corrigir'); }
+}
+
+// ============================================================ pedras: lajes pequenas e giradas, enterradas no chão
+const ROCK_MAX = 64800, ROCK_GREYS = [1, 1, 0, 13];   // o jogo recusa blocos de 96 m com mais de 65.000 vértices
+let rockCtx = null;
+// assinatura das pedras: múltiplos de 2,5 cm + 3,7 mm (largura), 13,7 mm (comprimento) e 8,7 mm (altura).
+// O plugin ZB2PedrasSemColisao reconhece essas medidas na malha do chão e tira a colisão; peça comum nunca sai com elas
+const ROCK_SIG = { W: 0.0037, D: 0.0137, Thick: 0.0087 };
+const sigIs = (v, r) => v > r - 0.001 && Math.abs(v - r - Math.round((v - r) / 0.025) * 0.025) < 0.0006;
+function signRock(s) {
+  const small = s.W <= 1 && s.D <= 1 && s.Thick <= 0.6;
+  if (!small) return s;
+  if (s.Rock) for (const k in ROCK_SIG) {
+    const n = (s[k] - ROCK_SIG[k]) / 0.025;
+    s[k] = +(Math.max(1, k === 'Thick' ? Math.ceil(n - 1e-3) : Math.floor(n + 1e-3)) * 0.025 + ROCK_SIG[k]).toFixed(4);   // altura só aumenta: a base continua enterrada
+  } else if (sigIs(s.Thick, ROCK_SIG.Thick) && ((sigIs(s.W, ROCK_SIG.W) && sigIs(s.D, ROCK_SIG.D)) || (sigIs(s.D, ROCK_SIG.W) && sigIs(s.W, ROCK_SIG.D)))) s.W = +(s.W + 0.002).toFixed(4);
+  return s;
+}
+[['rockR', v => v + ' m'], ['rockN', v => v], ['rockSize', v => v + ' cm']].forEach(([id, f]) => {
+  const el = $(id), fmt = () => $(id + 'V').textContent = f(el.value); el.addEventListener('input', fmt); fmt();
+});
+$('rockKind').addEventListener('input', () => { const off = $('rockKind').value === 'visual'; ['rockMix', 'rockStyle'].forEach(id => { $(id).disabled = off; $(id + 'Row').style.opacity = off ? 0.45 : ''; }); });
+
+// pedra "só visual": a lápide de pedra do jogo (vegetação 9) enterrada. Os últimos 7 cm da ponta não têm colisão,
+// então só a ponta fica para fora. O jogo envia a lápide para todos, mesmo para quem não tem mod.
+// Medidas do prefab, em coordenadas do jogo: a ponta fica em z negativo (nos .glb o Z vem invertido)
+const TIP = { id: 9, top: 1.0476, col: 0.9783, z: -0.947, halfW: 0.26, z0: -1.032, z1: -0.862, body: 0.4, perCell: 100 };
+function rockAt(o, lx, lz) { const a = o.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return { x: o.x + lx * c + lz * s, z: o.z - lx * s + lz * c }; }
+const rockTip = o => rockAt(o, 0, TIP.z);
+/** Altura que deixa o.rock metros da ponta para fora, sem nunca descobrir a colisão. null = não dá aqui. */
+function rockSeat(o, ground = heightAt) {
+  const at = (lx, lz) => { const p = rockAt(o, lx, lz); return ground(p.x, p.z); };
+  const mid = at(0, TIP.z); if (mid === null) return null;
+  let y = mid + o.rock - TIP.top;
+  for (const lx of [-TIP.halfW, 0, TIP.halfW]) for (const lz of [TIP.z0, TIP.z1]) { const g = at(lx, lz); if (g === null) return null; y = Math.min(y, g - TIP.col - 0.004); }
+  const t = rockAt(o, 0, TIP.z);   // no terreno puro (fora de rua) dá para medir mais pontos: barranco muda muito em poucos centímetros
+  if (mid - heightAt(t.x, t.z) < 0.005) for (let i = -4; i <= 4; i++) for (const lz of [TIP.z0, -0.98, TIP.z, -0.91, TIP.z1]) { const p = rockAt(o, i * TIP.halfW / 4, lz), g = heightAt(p.x, p.z); if (g === null) return null; y = Math.min(y, g - TIP.col - 0.004); }
+  for (const lx of [-0.5, -0.25, 0, 0.25, 0.5]) for (const lz of [-1.1, -0.85, -0.6, -0.3, 0, 0.3, 0.6, 0.95, 1.25]) { const p = rockAt(o, lx, lz), g = heightAt(p.x, p.z); if (g === null) return null; y = Math.min(y, g - TIP.body); }
+  return y;
+}
+const ROCK_ONLY_GROUND = 'As pedras só visuais só ficam no chão e nas ruas, fora de lajes e de ladeiras muito fortes';
+const rockTooHigh = p => { const h = heightAt(p.x, p.z); return h === null || p.y - h > 0.35; };   // em cima de laje a parte enterrada apareceria embaixo
+function rockPutTip(o, x, z, rot = o.rot) { o.rot = r2((rot + 360) % 360); const u = o.rot * Math.PI / 180; o.x = r3(x - Math.sin(u) * TIP.z); o.z = r3(z - Math.cos(u) * TIP.z); }
+/** Na ladeira a pedra fica atravessada, com o corpo para o lado de cima. null = plano, qualquer giro serve. */
+function rockSlopeRot(x, z) {
+  const e = 0.5, t = heightAt(x, z), hx = heightAt(x + e, z), hz = heightAt(x, z + e); if (t === null || hx === null || hz === null) return null;
+  const gx = (hx - t) / e, gz = (hz - t) / e;
+  return Math.hypot(gx, gz) > 0.04 ? Math.atan2(gx, gz) * 180 / Math.PI : null;
+}
+/** Assenta a pedra onde ela está: só a ponta para fora, colisão enterrada. false (sem mexer nela) = não dá aqui. */
+function seatRock(o) {
+  const t = rockTip(o), h = heightAt(t.x, t.z); if (h === null) return false;
+  const near = structNear(t.x, t.z, 1).filter(m => !(m.userData.struct && m.userData.struct.item && m.userData.struct.item.Rock));
+  const ground = (x, z) => rockGround(x, z, h, near), g = ground(t.x, t.z);
+  if (rockTooHigh({ x: t.x, y: g, z: t.z })) return false;
+  const c = { x: o.x, z: o.z, rot: o.rot, rock: o.rock }, shown = y => y !== null && y + TIP.top - g >= 0.014;
+  let y = rockSeat(c, ground);
+  if (!shown(y)) { const rot = rockSlopeRot(t.x, t.z); if (rot === null) return false; rockPutTip(c, t.x, t.z, rot); y = rockSeat(c, ground); }
+  if (!shown(y)) return false;
+  o.x = c.x; o.z = c.z; o.rot = c.rot; o.y = r3(y); return true;
+}
+/** Depois de mover ou girar: reassenta as pedras. onlyHeight: só não deixa subir a ponto de descobrir a colisão. */
+function settleRocks(refs, onlyHeight, quiet) {
+  let bad = 0, high = 0, edge = 0, loose = 0;
+  const rigid = refs.some(r => !isObj(r) && !r.item.Rock && r.list !== 'spawns' && r.list !== 'lakes');   // junto com a laje de apoio, anda igual a ela
+  refs.forEach(r => {
+    const o = r.item;
+    if (GEO.isRock3d(o)) {
+      if (rigid) return;
+      if (onlyHeight) { if (!liftRock3d(o)) loose++; } else if (!seatRock3d(o)) edge++;
+      return;
+    }
+    if (!o.rock) return;
+    if (onlyHeight) { const c = Object.assign({}, o); if (seatRock(c) && o.y > c.y) { o.y = c.y; high++; } return; }
+    if (!seatRock(o)) { const y = rockSeat(o); if (y !== null) o.y = Math.min(o.y, r3(y)); bad++; }   // fica escondida, mas nunca com colisão
+  });
+  if (quiet) return;
+  if (edge) toast('Parte da pedra ficou para fora do apoio'); else if (loose) toast('Mais alta que isso a pedra sairia do chão'); else if (bad) toast(ROCK_ONLY_GROUND); else if (high) toast('Mais alta que isso a pedra passaria a ter colisão');
+}
+function dragRock(e) {
+  const h = surfaceHit(e); if (!h || rockTooHigh(h)) return;
+  const p = snapGrid(h), c = Object.assign({}, dragObj); rockPutTip(c, p.x, p.z);
+  if (seatRock(c)) { dragObj.x = c.x; dragObj.y = c.y; dragObj.z = c.z; dragObj.rot = c.rot; syncNode(dragObj); refreshSel(); }
+}
+function rocksPaintVisual(hit) {
+  const it = S.itemsByKey['vegetation:' + TIP.id];
+  if (!it || it.name !== 'StoneGrave') { toast('Carregue os assets do jogo para usar as pedras só visuais'); leftDown = false; return; }
+  const C = rockCtx, rad = +$('rockR').value, q = +$('rockN').value, size = +$('rockSize').value / 100;
+  const gap = Math.max(0.3, 0.75 * Math.sqrt(10 / q)), tries = Math.min(25, Math.max(1, Math.ceil(Math.PI * rad * rad * q / 40)));
+  const near = structGroup.children.filter(m => m.geometry);
+  const cell = (x, z) => Math.floor((x + C.cells.O) / 96) + ',' + Math.floor((z + C.cells.O) / 96);
+  if (!C.veg) { C.veg = new Map(); S.objects.forEach(o => { if (o.type === 'vegetation') { const k = cell(o.x, o.z); C.veg.set(k, (C.veg.get(k) || 0) + 1); } }); }
+  for (let i = 0; i < tries; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * rad, x = hit.x + Math.cos(a) * d, z = hit.z + Math.sin(a) * d;
+    if (C.pos.some(p => Math.abs(p[2] - hit.y) < 2 && Math.hypot(p[0] - x, p[1] - z) < gap)) continue;
+    const g = rockGround(x, z, hit.y, near), t = heightAt(x, z);
+    if (g === null || g < hit.y - 1.5 || g < S.sea + 0.05 || g - t > 0.35) continue;   // em cima de laje a parte enterrada apareceria embaixo
+    if (heightAt(x + 0.5, z) === null || heightAt(x, z + 0.5) === null) continue;
+    const slope = rockSlopeRot(x, z), w = size * (0.55 + 0.45 * Math.random());
+    const o = { type: 'vegetation', id: TIP.id, scale: 1, rock: r3(Math.min(0.06, Math.max(0.018, w / 7))) };
+    rockPutTip(o, x, z, slope === null ? Math.random() * 360 : slope + (Math.random() - 0.5) * 16);
+    const ground = (X, Z) => rockGround(X, Z, hit.y, near), y = rockSeat(o, ground);
+    if (y === null || y + TIP.top - g < 0.014) continue;   // ladeira forte demais
+    if ([[0, TIP.z], [-0.3, TIP.z], [0.3, TIP.z]].some(([lx, lz]) => { const p = rockAt(o, lx, lz); return C.solid(p.x, g + 0.08, p.z); })) continue;
+    const k = cell(o.x, o.z), n = C.veg.get(k) || 0;
+    if (n >= TIP.perCell) { if (!C.full) { C.full = true; toast('Esta área já tem 100 pedras e árvores: acima disso o jogo pode não mostrar para todos'); } continue; }
+    const put = addObject(o.type, o.id, o.x, o.z, o.rot, 1, r3(y)); put.rock = o.rock;
+    C.pos.push([x, z, g]); C.veg.set(k, n + 1);
+  }
+}
+function rocksStart() {
+  const seen = new Set(), pos = [];
+  S.slabs.forEach(s => { if (s.Rock && !seen.has(s.Rock)) { seen.add(s.Rock); pos.push([s.X, s.Z, s.Y]); } });
+  S.objects.forEach(o => { if (o.rock) { const t = rockTip(o); pos.push([t.x, t.z, o.y + TIP.top]); } });
+  rockCtx = { pos, cells: CK.cells(), solid: CK.solidAt(), next: Math.max(0, ...seen) + 1, full: false };
+  scatterTimer = 0;
+}
+function structNear(x, z, rad) {
+  const c = toThree(x, 0, z), v = new THREE.Vector3();
+  return structGroup.children.filter(m => {
+    if (!m.geometry) return false; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    const b = m.geometry.boundingSphere; v.copy(b.center).applyMatrix4(m.matrixWorld);
+    return Math.hypot(v.x - c.x, v.z - c.z) < b.radius + rad;
+  });
+}
+// altura do que está pisável em (x, z), perto da altura y: terreno, rua, laje ou rampa
+function rockGround(x, z, y, meshes) {
+  let best = heightAt(x, z); if (best === null) return null;
+  if (best > y + 0.6) return null;
+  raycaster.ray.origin.copy(toThree(x, y + 0.6, z)); raycaster.ray.direction.set(0, -1, 0);
+  const h = raycaster.intersectObjects(meshes, false)[0];
+  return h ? Math.max(best, fromThree(h.point).y) : best;
+}
+// pedra 3D: RockH é a altura para fora do chão; a base desce até ficar enterrada em toda a volta
+const isStoneNode = m => !!(m.userData.struct && m.userData.struct.item && m.userData.struct.item.Rock);
+function rockBed(x, z, w, y, near, drop) {
+  let lo = y; const pts = [];
+  for (let k = 0; k < 8; k++) {
+    const u = k * Math.PI / 4, gx = x + Math.cos(u) * w * 0.6, gz = z + Math.sin(u) * w * 0.6, g = rockGround(gx, gz, y, near);
+    if (g === null || Math.abs(g - y) > drop) return null;
+    lo = Math.min(lo, g); pts.push([gx, g, gz]);
+  }
+  return { lo, pts };
+}
+function rockFit(s, y, lo) {
+  s.W = Math.min(1, s.W); s.D = Math.min(1, s.D);
+  s.Y = r3(Math.min(y + Math.max(0.03, Math.min(s.RockH, 0.53 - (y - lo))), lo + 0.53)); s.Thick = Math.min(0.58, r3(s.Y - lo + 0.05)); signRock(s);
+}
+/** Chão embaixo da pedra 3D: altura no meio (y) e a mais baixa em volta (lo). ok = apoiada em toda a volta. null = fora do mapa. */
+function rockUnder(s, was, any) {
+  const near = structNear(s.X, s.Z, 1).filter(m => !isStoneNode(m)), h = heightAt(s.X, s.Z); if (h === null) return null;
+  let y = rockGround(s.X, s.Z, was, near); if (y === null || (!any && y < was - 0.6)) y = rockGround(s.X, s.Z, h, near);
+  const bed = rockBed(s.X, s.Z, Math.max(s.W, s.D), y, near, 0.5);
+  if (bed) return { y, lo: bed.lo, ok: true };
+  // no barranco: o que manda é o terreno em volta. Na beira de uma laje, fica com um lado para fora
+  return Math.abs(y - h) < 0.35 ? { y, lo: Math.min(y, ...rockSpot(s).filter(v => v !== null)), ok: true } : { y, lo: y, ok: false };
+}
+/** Assenta a pedra 3D no que estiver embaixo dela, sem mudar a altura à vista. false = parte dela ficou sem apoio. */
+function seatRock3d(s) {
+  if (!(s.RockH > 0)) s.RockH = r3(Math.max(0.04, s.Thick - 0.05));
+  const u = rockUnder(s, s.Y - s.RockH); if (!u) return false;
+  rockFit(s, u.y, u.lo); return u.ok;
+}
+/** Subir ou descer muda quanto da pedra 3D fica à vista. false = passou do limite. */
+function liftRock3d(s) {
+  const u = rockUnder(s, s.Y, true); if (!u) return true;
+  const h = s.Y - u.y, top = 0.53 - (u.y - u.lo);
+  s.RockH = r3(Math.max(0.03, Math.min(h, top))); rockFit(s, u.y, u.lo); return h <= top + 0.001;
+}
+const rockSpot = s => { const w = Math.max(s.W, s.D) * 0.6; return [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => k ? heightAt(s.X + Math.cos(k * Math.PI / 4) * w, s.Z + Math.sin(k * Math.PI / 4) * w) : heightAt(s.X, s.Z)); };
+/** Pedras 3D no chão ou na rua, com o terreno embaixo delas, para acompanhar quando ele mudar. */
+const rocksOnGround = () => S.slabs.filter(s => GEO.isRock3d(s) && Math.abs(s.Y - (s.RockH || 0) - heightAt(s.X, s.Z)) < 0.35).map(s => ({ s, h: rockSpot(s), road: s.Y - (s.RockH || 0) - heightAt(s.X, s.Z) > 0.015 }));
+function followGround(list) {
+  const now = new Set(S.slabs);
+  list.forEach(({ s, h, road }) => {
+    if (!now.has(s)) return; const q = rockSpot(s); if (!road && q.every((v, i) => v !== null && Math.abs(v - h[i]) < 0.001)) return;
+    const g = heightAt(s.X, s.Z); if (g === null) return; s.Y = g + (road ? 1.2 : 0) + s.RockH; seatRock3d(s); drawStruct('slabs', s);   // a rua pode ter subido mais que o terreno
+  });
+}
+function rocksPaint(hit) {
+  const C = rockCtx, rad = +$('rockR').value, q = +$('rockN').value, size = +$('rockSize').value / 100, mix = $('rockMix').checked;
+  const gap = 0.75 * Math.sqrt(10 / q), tries = Math.min(25, Math.max(1, Math.ceil(Math.PI * rad * rad * q / 40)));
+  const near = structNear(hit.x, hit.z, rad + 1);
+  for (let i = 0; i < tries; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * rad, x = hit.x + Math.cos(a) * d, z = hit.z + Math.sin(a) * d;
+    const w = Math.max(0.08, size * (0.4 + 0.6 * Math.pow(Math.random(), 1.6))), depth = w * (0.7 + Math.random() * 0.3);
+    if ([x, z].some(q => { const m = (q + C.cells.O) % 96; return m < w || m > 96 - w; })) continue;   // não fica na divisa dos blocos do jogo
+    if (C.pos.some(p => Math.abs(p[2] - hit.y) < 2 && Math.hypot(p[0] - x, p[1] - z) < Math.max(gap, size * 1.45))) continue;
+    const y = rockGround(x, z, hit.y, near); if (y === null || y < hit.y - 1.5 || y < S.sea + 0.05) continue;
+    const bed = rockBed(x, z, w, y, near, Math.max(0.15, 0.3 * w));   // as beiradas também precisam ter chão (não fica pendurada nem dentro de parede)
+    if (!bed || C.solid(x, y + 0.08, z) || bed.pts.some(p => C.solid(p[0], p[1] + 0.08, p[2]))) continue;
+    const pick = $('rockStyle').value, d3 = Math.random(), style = pick === 'mix' ? (d3 < 0.45 ? 0 : d3 < 0.8 ? 1 : 2) : +pick;
+    const it = { X: r3(x), Z: r3(z), W: r3(w), D: r3(depth), RotY: r2(Math.random() * 360), Y: 0, Thick: 0, Color: mix ? ROCK_GREYS[Math.floor(Math.random() * ROCK_GREYS.length)] : buildColor.rocks,
+      EndColor: GEO.ROCK3D + style * 1e6 + Math.floor(Math.random() * 1e6), Rock: C.next, RockH: r3(Math.max(0.04, w * (style === 1 ? 0.3 + Math.random() * 0.16 : 0.38 + Math.random() * 0.2))) };
+    rockFit(it, y, bed.lo);
+    const need = structTris('slabs', it).length * 3;
+    if (C.cells.of(x, z) + need > ROCK_MAX) { if (!C.full) { C.full = true; toast('Esta área chegou ao limite do jogo: não cabem mais pedras aqui'); } continue; }
+    C.next++; S.slabs.push(it); drawStruct('slabs', it);
+    C.pos.push([x, z, y]); C.cells.add(x, z, need);
+  }
+  countBuild();
+}
+function rocksErase(hit) {
+  const rad = +$('rockR').value, hitRock = s => Math.abs(s.Y - hit.y) < 2 && Math.hypot(s.X - hit.x, s.Z - hit.z) < rad, ids = new Set(S.slabs.filter(s => s.Rock && hitRock(s)).map(s => s.Rock));
+  const vis = S.objects.filter(o => { if (!o.rock) return false; const t = rockTip(o); return Math.abs(o.y + TIP.top - hit.y) < 2 && Math.hypot(t.x - hit.x, t.z - hit.z) < rad; });
+  vis.forEach(removeObject);
+  if (!ids.size) { if (vis.length) rocksStart(); return; }
+  S.slabs = S.slabs.filter(s => { if (!ids.has(s.Rock) || (GEO.isRock3d(s) ? !hitRock(s) : Math.hypot(s.X - hit.x, s.Z - hit.z) > rad + 1)) return true; const n = structNodes.get(s); if (n) { n.parent && n.parent.remove(n); n.geometry.dispose(); structNodes.delete(s); } return false; });
+  rocksStart(); countBuild();
 }
 
 // ============================================================ início

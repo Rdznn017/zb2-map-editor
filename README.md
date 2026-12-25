@@ -18,6 +18,7 @@ paredes, lajes, telhados, lagos, nascimento dos jogadores, objetos e casas pront
 ## Construir mais rápido
 
 - **Casa**, **Bloco** e **Escada**: arraste no mapa. A casa sai com porta, janelas, piso e telhado; a escada calcula os degraus.
+- **Pedras**: segure e passe o mouse para espalhar pedras; `Shift` apaga só as pedras. **Pedra 3D** tem três estilos (lascada, arredondada, com musgo) e tamanho de pedrinha a pedra grande. Quem cria a partida precisa do plugin ZB2PedrasSemColisao 1.1 (sem ele, elas aparecem como blocos); quem tem o plugin não esbarra nelas. **Só visual** (cinza, baixinha) não tem colisão para ninguém e não precisa de plugin.
 - **Porta/janela**: clique numa parede pronta para abrir o vão.
 - **Selecionar** pega qualquer coisa: arraste para mover, `Ctrl+clique` ou arrastar no vazio para pegar vários,
   `Ctrl+C`/`V`/`D` para copiar, setas e `Page Up/Down` para ajustar. Os números ficam no painel à direita.
